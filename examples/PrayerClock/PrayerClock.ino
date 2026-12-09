@@ -58,6 +58,20 @@ static void show(PrayerPage page, bool quality, bool force) {
   }
 }
 
+// Beep once when a prayer time has just started (within 2 min).
+static void alertIfDue() {
+  if (!settings.buzzer || !clockOk) return;
+  PrayerModel m;
+  buildModel(m);
+  const PrayerStatus& st = m.status;
+  if (st.phase == PrayerPhase::Now && m.now - st.current.at < 120 &&
+      state.lastAlert != st.current.at) {
+    Serial.printf("[clock] alert: %s\n", prayerName(st.current.prayer));
+    beepPattern(3);
+    state.lastAlert = st.current.at;
+  }
+}
+
 static void syncTimeIfDue() {
   if (!settings.wifiSsid[0]) return;
   const time_t now = time(nullptr);
@@ -158,6 +172,8 @@ static int serialCommand() {
 static void interactive() {
   PrayerPage page = PrayerPage::Main;
   show(page, true, true);
+  alertIfDue();
+  uint32_t lastAlertCheck = millis();
   M5.BtnB.setHoldThresh(2000);
   uint32_t lastInput = millis();
   while (millis() - lastInput < kIdleMs) {
@@ -172,6 +188,10 @@ static void interactive() {
       openSetup();  // returns only if cancelled or timed out
       changed = true;
       p = 0;
+    }
+    if (millis() - lastAlertCheck > 1000) {
+      alertIfDue();
+      lastAlertCheck = millis();
     }
     const int cmd = serialCommand();
     if (cmd == -2) break;
@@ -192,7 +212,8 @@ static void interactive() {
 
 void setup() {
   auto cfg = M5.config();
-  cfg.clear_display = false;  // keep the image when the RTC wakes us
+  cfg.clear_display = false;    // keep the image when the RTC wakes us
+  cfg.disable_rtc_irq = false;  // keep the RTC wake flag so we can tell why we woke
   cfg.serial_baudrate = 115200;
   M5.begin(cfg);
 
@@ -226,15 +247,17 @@ void setup() {
   }
 
   if (wake == WakeReason::Timer && clockOk) {
+    // A prayer moment only seconds away: wait for it awake rather than
+    // risking another short sleep landing just after it.
     PrayerModel m;
     buildModel(m);
-    const PrayerStatus& st = m.status;
-    show(PrayerPage::Main, true, false);
-    if (settings.buzzer && st.phase == PrayerPhase::Now && m.now - st.current.at < 120 &&
-        state.lastAlert != st.current.at) {
-      beepPattern(3);
-      state.lastAlert = st.current.at;
+    const long ahead = static_cast<long>(m.status.next.at - m.now);
+    if (ahead > 0 && ahead <= 45) {
+      Serial.printf("[clock] waiting %ld s for %s\n", ahead, prayerName(m.status.next.prayer));
+      delay(ahead * 1000L + 300);
     }
+    show(PrayerPage::Main, true, false);
+    alertIfDue();
   } else {
     interactive();
   }

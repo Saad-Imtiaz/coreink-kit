@@ -14,15 +14,19 @@ namespace cik {
 
 WakeReason detectWakeReason() {
   WakeReason r = WakeReason::PowerButton;
+  // BM8563 control/status 2: bit 2 = timer flag (TF). Ignore the alarm flag (bit 3):
+  // the factory firmware can leave it set, which would look like a timer wake.
+  const uint8_t ctl2 = M5.In_I2C.readRegister8(0x51, 0x01, 100000);
   switch (esp_sleep_get_wakeup_cause()) {
     case ESP_SLEEP_WAKEUP_TIMER: r = WakeReason::Timer; break;
     case ESP_SLEEP_WAKEUP_EXT0:  r = WakeReason::Wheel; break;
     default:
-      if (M5.Rtc.getIRQstatus()) r = WakeReason::Timer;  // RTC switched the board on
+      if (ctl2 & 0x04) r = WakeReason::Timer;  // RTC timer switched the board on
       break;
   }
   M5.Rtc.clearIRQ();
   M5.Rtc.disableIRQ();
+  M5.Rtc.setAlarmIRQ(static_cast<const tm*>(nullptr));  // drop any leftover alarm
   return r;
 }
 
