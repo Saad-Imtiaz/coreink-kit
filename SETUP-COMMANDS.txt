@@ -1,0 +1,76 @@
+CoreInkKit - one-time setup on this laptop (Ubuntu/Linux)
+=========================================================
+Run these in a terminal, in order. Lines starting with # are notes.
+
+
+1) Serial port permission (needed to flash the Core Ink)
+--------------------------------------------------------
+sudo usermod -aG dialout $USER
+
+# Now LOG OUT and log back in (or reboot). Then check: "dialout" must be listed
+groups
+
+
+2) Arduino IDE 2
+----------------
+# The AppImage needs FUSE 2 (Ubuntu 24.04 and newer use libfuse2t64; older: libfuse2)
+sudo apt install -y libfuse2t64
+
+mkdir -p ~/Applications
+cd ~/Applications
+wget -O arduino-ide.AppImage https://downloads.arduino.cc/arduino-ide/arduino-ide_latest_Linux_64bit.AppImage
+chmod +x arduino-ide.AppImage
+
+# Start it (if it closes immediately on Ubuntu 24.04+, add --no-sandbox)
+./arduino-ide.AppImage
+# ./arduino-ide.AppImage --no-sandbox
+
+
+3) arduino-cli (same build engine as the IDE, lets Claude compile/flash from the terminal)
+------------------------------------------------------------------------------------------
+mkdir -p ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=~/.local/bin sh
+arduino-cli version
+
+
+4) M5Stack board package + libraries (shared by the IDE and arduino-cli)
+-------------------------------------------------------------------------
+arduino-cli config init
+arduino-cli config add board_manager.additional_urls https://static-cdn.m5stack.com/resource/arduino/package_m5stack_index.json
+arduino-cli core update-index
+arduino-cli core install m5stack:esp32
+arduino-cli lib install M5Unified M5GFX
+
+# Confirm the Core Ink board name (expected: m5stack:esp32:m5stack_coreink)
+arduino-cli board listall coreink
+
+# In the IDE instead: File > Preferences > Additional boards manager URLs = the URL above,
+# then Boards Manager: "M5Stack", Library Manager: "M5Unified" and "M5GFX".
+
+
+5) Make this project visible as an Arduino library
+--------------------------------------------------
+mkdir -p ~/Arduino/libraries
+ln -s ~/Documents/github/coreink-kit ~/Arduino/libraries/CoreInkKit
+
+# In the IDE: File > Examples > CoreInkKit (examples appear once they are added)
+
+
+6) Check the board is seen
+--------------------------
+arduino-cli board list
+# The Core Ink is the CH9102 serial port, here /dev/ttyACM1
+# (/dev/ttyACM0 is the LattePanda Leonardo - don't flash that one).
+
+
+7) Everyday use
+---------------
+# Compile and flash an example from the terminal:
+arduino-cli compile --fqbn m5stack:esp32:m5stack_coreink ~/Arduino/libraries/CoreInkKit/examples/PrayerClock
+arduino-cli upload  --fqbn m5stack:esp32:m5stack_coreink -p /dev/ttyACM1 ~/Arduino/libraries/CoreInkKit/examples/PrayerClock
+arduino-cli monitor -p /dev/ttyACM1 -c baudrate=115200
+
+# Or in the IDE: Tools > Board > M5Stack > M5CoreInk, Tools > Port > /dev/ttyACM1, Upload.
+
+# Host tests for the prayer/moon maths (no board needed):
+cd ~/Documents/github/coreink-kit && make test
