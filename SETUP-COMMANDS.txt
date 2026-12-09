@@ -65,12 +65,26 @@ arduino-cli board list
 
 7) Everyday use
 ---------------
+# The examples need more app space than the default partition (Wi-Fi + web page):
+#   IDE: Tools > Partition Scheme > "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"
+FQBN=m5stack:esp32:m5stack_coreink:PartitionScheme=min_spiffs
+
 # Compile and flash an example from the terminal:
-arduino-cli compile --fqbn m5stack:esp32:m5stack_coreink ~/Arduino/libraries/CoreInkKit/examples/PrayerClock
-arduino-cli upload  --fqbn m5stack:esp32:m5stack_coreink -p /dev/ttyACM1 ~/Arduino/libraries/CoreInkKit/examples/PrayerClock
+arduino-cli compile --fqbn $FQBN ~/Arduino/libraries/CoreInkKit/examples/PrayerClock
+arduino-cli upload  --fqbn $FQBN -p /dev/ttyACM1 ~/Arduino/libraries/CoreInkKit/examples/PrayerClock
 arduino-cli monitor -p /dev/ttyACM1 -c baudrate=115200
 
-# Or in the IDE: Tools > Board > M5Stack > M5CoreInk, Tools > Port > /dev/ttyACM1, Upload.
+# Set the clock from this PC (while the clock is awake; press the wheel to wake it on USB),
+# type this into the serial monitor:   time <output of: date +%s>
+
+# Or in the IDE: Tools > Board > M5Stack > M5CoreInk, Tools > Port > /dev/ttyACM1,
+# Tools > Partition Scheme > Minimal SPIFFS, then Upload.
+
+
+8) Restore the factory firmware (backup made before the first flash)
+--------------------------------------------------------------------
+~/.local/bin/esptool --port /dev/ttyACM1 write-flash 0 ~/Documents/github/coreink-factory-backup/coreink-factory-4MB.bin
+# (esptool: pip install --user esptool, or use the copy in any Python venv)
 
 # Host tests for the prayer/moon maths (no board needed):
 cd ~/Documents/github/coreink-kit && make test
