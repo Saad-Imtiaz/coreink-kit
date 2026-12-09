@@ -1,9 +1,13 @@
 #include "SetupPortal.h"
 
+#include "PrayerUI.h"
+
 #include <DNSServer.h>
+#include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_random.h>
+#include <esp_sntp.h>
 
 namespace cik {
 namespace {
@@ -38,7 +42,7 @@ String option(int value, int selected, const char* label) {
          ">" + esc(label) + "</option>";
 }
 
-String buildPage(const ClockSettings& s, const String& ssidOptions) {
+String buildPage(const ClockSettings& s, const String& ssidOptions, bool needPin) {
   String h;
   h.reserve(9000);
   h += F("<!DOCTYPE html><html><head><meta charset=utf-8>"
@@ -114,8 +118,11 @@ String buildPage(const ClockSettings& s, const String& ssidOptions) {
   h += ssidOptions;
   h += F("</datalist><label>Password</label><input name=pass type=password maxlength=64 placeholder=\"");
   h += s.wifiPass[0] ? F("(unchanged)") : F("");
-  h += F("\"></fieldset><input type=hidden name=now id=now>"
-         "<button>Save and restart</button></form><script>");
+  h += F("\"></fieldset><input type=hidden name=now id=now>");
+  if (needPin)
+    h += F("<fieldset><legend>Confirm</legend><label>PIN shown on the clock</label>"
+           "<input name=pin inputmode=numeric maxlength=4 required autocomplete=off></fieldset>");
+  h += F("<button>Save and restart</button></form><script>");
 
   // City presets for the dropdown.
   h += "const C=[";
@@ -144,12 +151,12 @@ void copyArg(WebServer& srv, const char* name, char* dst, size_t n) {
   dst[n - 1] = 0;
 }
 
-void drawInstructions(M5Canvas& c, const char* ssid, const char* pass) {
+void drawHotspotScreen(M5Canvas& c, const char* ssid, const char* pass) {
   c.fillScreen(TFT_WHITE);
   c.setTextColor(TFT_BLACK, TFT_WHITE);
   c.setTextDatum(top_center);
   c.setFont(&fonts::FreeSansBold9pt7b);
-  c.drawString("Setup", 100, 2);
+  c.drawString("Setup (hotspot)", 100, 2);
   char wifiQr[96];
   snprintf(wifiQr, sizeof wifiQr, "WIFI:T:WPA;S:%s;P:%s;;", ssid, pass);
   c.qrcode(wifiQr, 45, 22, 110, 3);
@@ -161,44 +168,95 @@ void drawInstructions(M5Canvas& c, const char* ssid, const char* pass) {
   c.drawString("Press the wheel to cancel", 100, 188);
 }
 
+void drawLanScreen(M5Canvas& c, const String& url, const char* pin) {
+  c.fillScreen(TFT_WHITE);
+  c.setTextColor(TFT_BLACK, TFT_WHITE);
+  c.setTextDatum(top_center);
+  c.setFont(&fonts::FreeSansBold9pt7b);
+  c.drawString("Settings", 100, 2);
+  c.qrcode(url.c_str(), 50, 22, 100, 3);
+  c.setFont(&fonts::Font2);
+  c.drawString(url, 100, 126);
+  c.drawString("or http://prayerclock.local", 100, 142);
+  c.setFont(&fonts::FreeSansBold12pt7b);
+  c.drawString(String("PIN ") + pin, 100, 160);
+  c.setFont(&fonts::Font0);
+  c.drawString("Press the wheel to cancel", 100, 190);
+}
+
+bool joinHomeWifi(const ClockSettings& s, uint32_t timeoutMs) {
+  if (!s.wifiSsid[0]) return false;
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(s.wifiSsid, s.wifiPass);
+  const uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < timeoutMs) delay(50);
+  return WiFi.status() == WL_CONNECTED;
+}
+
 }  // namespace
 
 PortalResult runSetupPortal(ClockSettings& s, M5Canvas& canvas, uint32_t timeoutMs) {
-  // Fresh random WPA2 password every time the portal opens.
-  char pass[9];
-  snprintf(pass, sizeof pass, "%08lu", static_cast<unsigned long>(esp_random() % 100000000UL));
-  const char* apName = "PrayerClock-Setup";
+  // Home Wi-Fi first: the settings page is served on your network and protected
+  // by a PIN shown on the screen. Without Wi-Fi (first setup, wrong password,
+  // out of range) the clock opens its own WPA2 hotspot instead.
+  drawMessage(canvas, "Settings", "Connecting to", s.wifiSsid[0] ? s.wifiSsid : "hotspot...");
+  pushFrame(canvas, false);
 
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_AP_STA);
+  const bool lan = joinHomeWifi(s, 12000);
+  char secret[9];
   String ssidOptions;
-  const int found = WiFi.scanNetworks();
-  for (int i = 0; i < found && i < 20; ++i) {
-    String n = WiFi.SSID(i);
-    if (n.length()) ssidOptions += "<option value=\"" + esc(n.c_str()) + "\">";
-  }
-  WiFi.scanDelete();
-  WiFi.softAP(apName, pass);
-  delay(100);
-  const IPAddress ip = WiFi.softAPIP();
-  Serial.printf("[cik] portal: AP %s, open http://%s\n", apName, ip.toString().c_str());
+  IPAddress ip;
+  DNSServer dns;
 
-  drawInstructions(canvas, apName, pass);
+  if (lan) {
+    snprintf(secret, sizeof secret, "%04lu", static_cast<unsigned long>(esp_random() % 10000UL));
+    ip = WiFi.localIP();
+    MDNS.begin("prayerclock");
+    MDNS.addService("http", "tcp", 80);
+    configTime(0, 0, "pool.ntp.org", "time.google.com");  // fix the clock while we're online
+    const String url = String("http://") + ip.toString() + "/";
+    Serial.printf("[cik] settings on home Wi-Fi: %s  PIN %s\n", url.c_str(), secret);
+    drawLanScreen(canvas, url, secret);
+  } else {
+    snprintf(secret, sizeof secret, "%08lu", static_cast<unsigned long>(esp_random() % 100000000UL));
+    const char* apName = "PrayerClock-Setup";
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_AP_STA);
+    const int found = WiFi.scanNetworks();
+    for (int i = 0; i < found && i < 20; ++i) {
+      String n = WiFi.SSID(i);
+      if (n.length()) ssidOptions += "<option value=\"" + esc(n.c_str()) + "\">";
+    }
+    WiFi.scanDelete();
+    WiFi.softAP(apName, secret);
+    delay(100);
+    ip = WiFi.softAPIP();
+    dns.start(53, "*", ip);
+    Serial.printf("[cik] hotspot %s (pw %s), open http://%s\n", apName, secret,
+                  ip.toString().c_str());
+    drawHotspotScreen(canvas, apName, secret);
+  }
   pushFrame(canvas, true);
 
-  DNSServer dns;
-  dns.start(53, "*", ip);
   WebServer srv(80);
   PortalResult result = PortalResult::TimedOut;
-  bool done = false;
+  bool done = false, ntpDone = !lan;
   uint32_t lastActivity = millis();
 
   srv.on("/", HTTP_GET, [&] {
     lastActivity = millis();
-    srv.send(200, "text/html", buildPage(s, ssidOptions));
+    srv.send(200, "text/html", buildPage(s, ssidOptions, lan));
   });
   srv.on("/save", HTTP_POST, [&] {
     lastActivity = millis();
+    if (lan && srv.arg("pin") != secret) {
+      srv.send(403, "text/html",
+               F("<!DOCTYPE html><meta name=viewport content='width=device-width'>"
+                 "<body style='font-family:sans-serif;padding:2rem'><h2>Wrong PIN</h2>"
+                 "Go back and enter the PIN shown on the clock.</body>"));
+      return;
+    }
     copyArg(srv, "city", s.city, sizeof s.city);
     copyArg(srv, "tz", s.tz, sizeof s.tz);
     copyArg(srv, "ssid", s.wifiSsid, sizeof s.wifiSsid);
@@ -221,24 +279,30 @@ PortalResult runSetupPortal(ClockSettings& s, M5Canvas& canvas, uint32_t timeout
     saveSettings(s);
 
     const long long now = atoll(srv.arg("now").c_str());
-    if (now > 1735689600LL) clockSetUtc(static_cast<time_t>(now));  // phone's clock
+    // Phone time when we have nothing better (hotspot, or NTP not done yet).
+    if (!ntpDone && now > 1735689600LL) clockSetUtc(static_cast<time_t>(now));
 
     srv.send(200, "text/html",
              F("<!DOCTYPE html><meta name=viewport content='width=device-width'>"
                "<body style='font-family:sans-serif;padding:2rem'><h2>Saved.</h2>"
-               "The clock restarts now. You can leave this Wi-Fi.</body>"));
+               "The clock restarts now.</body>"));
     result = PortalResult::Saved;
     done = true;
   });
-  srv.onNotFound([&] {  // captive portal: send every other URL to the form
+  srv.onNotFound([&] {  // send every other URL to the form (captive portal in hotspot mode)
     srv.sendHeader("Location", String("http://") + ip.toString() + "/", true);
     srv.send(302, "text/plain", "");
   });
   srv.begin();
 
   while (!done) {
-    dns.processNextRequest();
+    if (!lan) dns.processNextRequest();
     srv.handleClient();
+    if (!ntpDone && sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED && clockValid()) {
+      clockSetUtc(time(nullptr));
+      ntpDone = true;
+      Serial.println("[cik] ntp: synced during setup");
+    }
     M5.update();
     if (M5.BtnB.wasClicked()) {
       result = PortalResult::Cancelled;
@@ -249,8 +313,10 @@ PortalResult runSetupPortal(ClockSettings& s, M5Canvas& canvas, uint32_t timeout
   }
   delay(500);  // let the last response leave
   srv.stop();
-  dns.stop();
+  if (lan) MDNS.end();
+  else dns.stop();
   WiFi.softAPdisconnect(true);
+  WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   return result;
 }

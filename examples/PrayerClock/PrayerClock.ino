@@ -7,7 +7,8 @@
 // Controls (while awake):
 //   PWR button     wake it up (on battery)
 //   wheel up/down  pages: main, timetable, moon, info
-//   wheel press    back to the main page; hold 2 s for the setup page
+//   wheel press    back to the main page; hold 2 s for the settings page
+//   top button     sync the clock over Wi-Fi now
 //   (on USB the board can't switch off; a wheel press wakes it instead)
 //
 // Default location: Islamabad (Karachi method, Hanafi Asr, Pakistan time).
@@ -72,17 +73,19 @@ static void alertIfDue() {
   }
 }
 
-static void syncTimeIfDue() {
-  if (!settings.wifiSsid[0]) return;
+static bool syncTimeIfDue(bool force = false) {
+  if (!settings.wifiSsid[0]) return false;
   const time_t now = time(nullptr);
-  const bool due = !clockOk || now - state.lastSync > 24 * 3600;
-  const bool backoff = clockOk && now - state.lastSyncTry < 3600;  // failed recently
-  if (!due || backoff) return;
+  const bool due = force || !clockOk || now - state.lastSync > 24 * 3600;
+  const bool backoff = !force && clockOk && now - state.lastSyncTry < 3600;  // failed recently
+  if (!due || backoff) return false;
   state.lastSyncTry = clockOk ? now : 0;
   if (ntpSync(settings.wifiSsid, settings.wifiPass, state.wifi)) {
     clockOk = true;
     state.lastSync = state.lastSyncTry = time(nullptr);
+    return true;
   }
+  return false;
 }
 
 static void goToSleep() {
@@ -184,6 +187,19 @@ static void interactive() {
     if (M5.BtnA.wasClicked()) { p = (p + n - 1) % n; changed = true; }
     if (M5.BtnC.wasClicked()) { p = (p + 1) % n; changed = true; }
     if (M5.BtnB.wasClicked()) { p = 0; changed = true; }
+    if (M5.BtnEXT.wasClicked()) {  // top button: sync the clock over Wi-Fi now
+      drawMessage(canvas, "Wi-Fi sync", settings.wifiSsid[0] ? settings.wifiSsid : "No Wi-Fi set",
+                  settings.wifiSsid[0] ? "connecting..." : "hold wheel: setup");
+      pushFrame(canvas, false);
+      if (settings.wifiSsid[0]) {
+        const bool ok = syncTimeIfDue(true);
+        drawMessage(canvas, "Wi-Fi sync", ok ? "Clock updated" : "Failed",
+                    ok ? nullptr : "check Wi-Fi in setup");
+        pushFrame(canvas, false);
+      }
+      delay(1500);
+      changed = true;
+    }
     if (M5.BtnB.wasHold()) {
       openSetup();  // returns only if cancelled or timed out
       changed = true;
