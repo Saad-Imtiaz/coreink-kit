@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Core Ink Prayer Clock</title>
+<meta name="claude:search" content="A complete guide to an e-paper prayer clock built on the M5Stack Core Ink: labelled diagram of the device and its buttons, the wake and sleep cycle as a flowchart, a timeline of one day's wake-ups, the screens and how to cycle through them, the settings page and the program's architecture. Reads like a printed timetable with black rules and red markers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical manual for the person who built and uses the clock
+   IDEA a printed railway timetable: strict left edge, black rules, red for "now"
+   PICTURE the Core Ink itself, drawn to proportion with every control labelled
+   COLOUR white paper, black ink, signal red for the sun, alerts and "next"; one grey
+   TYPE Archivo wide 800 for titles, Archivo for text
+   LAYOUT title over a two-column band (device | controls); sections below as rule-topped bands */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#a3a3a3);--rule:light-dark(#111,#ddd);--line:light-dark(#d6d6d6,#333);--red:light-dark(#e4002b,#ff4d5e);--soft:light-dark(#f4f4f4,#1a1a1a);--body:light-dark(#e9e9e6,#2a2a2a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);border-top:3px solid var(--rule)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-stretch:112%;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0 0 .4em;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(24px,3vw,32px)}
+h3{font-size:18px;margin:1.2em 0 .3em}
+p{max-width:68ch;margin:.4em 0 .8em}
+.lede{font-size:18px;max-width:62ch}
+.muted{color:var(--mute);font-size:14px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding:10px max(5vw,16px);border-top:1px solid var(--line);font-size:15px;white-space:nowrap}
+nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid transparent;flex:none}
+nav a:hover{border-color:var(--red)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px}
+svg text{font-family:Archivo,system-ui,sans-serif}
+.dev{width:100%;height:auto;display:block;color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
+th{font-weight:700;border-bottom:2px solid var(--rule)}
+td.k{white-space:nowrap;font-weight:600}
+.key{display:inline-block;min-width:1.6em;padding:0 .35em;border:1.5px solid var(--ink);border-radius:5px;font-size:13px;font-weight:700;text-align:center;line-height:1.5}
+.red{color:var(--red)}
+.scroll{overflow-x:auto}
+.flow{min-width:960px;width:100%;height:auto;color:var(--ink)}
+.fig{position:relative;height:190px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:16px;margin:18px 0 6px}
+.stat b{display:block;font-size:clamp(28px,4vw,40px);font-stretch:112%;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.stat span{font-size:14px;color:var(--mute)}
+.pages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
+@media(max-width:820px){.pages{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.page{border:1.5px solid var(--ink);border-radius:6px;padding:12px;background:var(--bg)}
+.page h3{margin:0 0 4px;font-size:16px}
+.page p{font-size:14px;margin:0}
+.page .n{font-size:13px;color:var(--mute)}
+.paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media(max-width:700px){.paths{grid-template-columns:minmax(0,1fr)}}
+.path{border-top:3px solid var(--ink);padding-top:10px}
+.path.alt{border-color:var(--mute)}
+ol{padding-left:1.3em;margin:.4em 0}
+li{margin:.25em 0}
+code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.screen{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:28px;align-items:center}
+@media(max-width:700px){.screen{grid-template-columns:minmax(0,1fr)}}
+.epd{width:100%;max-width:360px;height:auto;display:block;border:10px solid #1b1b1b;border-radius:8px;background:#fff}
+.legend{list-style:none;padding:0;margin:0}
+.legend li{display:grid;grid-template-columns:2em minmax(0,1fr);gap:8px;margin:.5em 0}
+.dot{width:1.6em;height:1.6em;border-radius:50%;background:var(--red);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}
+.ok{color:light-dark(#11772e,#5ad07a);font-weight:700}
+.todo{color:var(--red);font-weight:700}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-weight:400}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band" style="border-top:0">
+<div class="wrap">
+<h1>Core Ink Prayer Clock</h1>
+<p class="lede">An e-paper prayer clock that is <b>switched off almost all the time</b>. About 70 times a day it switches itself on, works out the prayer times for your place, redraws the screen if anything changed, beeps when a prayer starts, and switches off again. The e-paper keeps showing the picture with no power.</p>
+
+<div class="two" style="margin-top:18px">
+<figure>
+<svg class="dev" viewBox="-50 0 610 470" role="img" aria-label="The M5Stack Core Ink with its controls labelled: wheel on the right side, top button and HAT header on top, power button on the left side, USB-C and Grove port at the bottom, e-paper screen on the front.">
+<defs><marker id="dt" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="6" markerHeight="6"><circle cx="3" cy="3" r="2.6" fill="currentColor"/></marker></defs>
+<!-- body -->
+<rect x="190" y="70" width="180" height="300" rx="16" fill="var(--body)" stroke="currentColor" stroke-width="2"/>
+<rect x="198" y="78" width="164" height="284" rx="11" fill="none" stroke="currentColor" stroke-opacity=".25"/>
+<!-- screen -->
+<rect x="205" y="92" width="150" height="150" rx="3" fill="#1b1b1b"/>
+<rect x="212" y="99" width="136" height="136" fill="#fff"/>
+<g stroke="#111" fill="none" stroke-width="1.4">
+<path d="M220 170 A60 38 0 0 1 340 170" stroke-dasharray="2 3"/>
+<path d="M220 170 A60 38 0 0 1 300 136"/>
+<line x1="216" y1="170" x2="344" y2="170"/>
+</g>
+<circle cx="300" cy="136" r="5" fill="#e4002b"/>
+<circle cx="280" cy="153" r="7" fill="#fff" stroke="#111"/>
+<rect x="212" y="180" width="136" height="24" fill="#111"/>
+<text x="218" y="196" font-size="12" font-weight="800" fill="#fff">Maghrib 16:59</text>
+<g font-size="7" fill="#111"><text x="218" y="217">FAJR 05:31</text><text x="262" y="217">DHUHR 12:00</text><text x="310" y="217">ASR 15:21</text><text x="218" y="229">SUNR 07:00</text><text x="262" y="229">MAGH 16:59</text><text x="310" y="229">ISHA 18:28</text></g>
+<text x="280" y="275" text-anchor="middle" font-size="15" font-weight="800" fill="currentColor" opacity=".55">M5</text>
+<!-- wheel on right side -->
+<rect x="368" y="150" width="14" height="70" rx="6" fill="currentColor"/>
+<g stroke="var(--bg)" stroke-width="1.2"><line x1="370" y1="160" x2="380" y2="160"/><line x1="370" y1="170" x2="380" y2="170"/><line x1="370" y1="180" x2="380" y2="180"/><line x1="370" y1="190" x2="380" y2="190"/><line x1="370" y1="200" x2="380" y2="200"/><line x1="370" y1="210" x2="380" y2="210"/></g>
+<!-- power button left side -->
+<rect x="180" y="170" width="11" height="34" rx="4" fill="var(--red)"/>
+<!-- top: button, LED, HAT header -->
+<rect x="318" y="60" width="30" height="11" rx="4" fill="currentColor"/>
+<circle cx="300" cy="66" r="4" fill="#20a050"/>
+<g fill="currentColor">
+<rect x="212" y="62" width="70" height="9" rx="2" fill="none" stroke="currentColor"/>
+<circle cx="219" cy="66.5" r="1.8"/><circle cx="229" cy="66.5" r="1.8"/><circle cx="239" cy="66.5" r="1.8"/><circle cx="249" cy="66.5" r="1.8"/><circle cx="259" cy="66.5" r="1.8"/><circle cx="269" cy="66.5" r="1.8"/><circle cx="276" cy="66.5" r="1.8"/>
+</g>
+<!-- bottom: USB-C and Grove -->
+<rect x="262" y="368" width="36" height="10" rx="5" fill="currentColor"/>
+<rect x="318" y="368" width="34" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<!-- labels -->
+<g font-size="13" fill="currentColor">
+<line x1="386" y1="185" x2="410" y2="185" stroke="currentColor" marker-start="url(#dt)"/>
+<text x="414" y="160" font-weight="800">Wheel (right side)</text>
+<text x="414" y="178">roll up · press · roll down</text>
+<text x="414" y="196">hold 2 s: settings</text>
+<text x="414" y="214" fill="var(--mute)">G37 · G38 · G39</text>
+<line x1="178" y1="187" x2="150" y2="187" stroke="var(--red)" marker-start="url(#dt)"/>
+<text x="146" y="170" text-anchor="end" font-weight="800">Power button</text>
+<text x="146" y="188" text-anchor="end">switch on</text>
+<text x="146" y="206" text-anchor="end" fill="var(--mute)">left side · G27</text>
+<line x1="333" y1="58" x2="333" y2="32" stroke="currentColor" marker-start="url(#dt)"/>
+<text x="340" y="22" font-weight="800">Top button</text>
+<text x="340" y="38">sync time over Wi-Fi</text>
+<line x1="247" y1="58" x2="247" y2="32" stroke="currentColor" marker-start="url(#dt)"/>
+<text x="240" y="22" text-anchor="end" font-weight="800">HAT header</text>
+<text x="240" y="38" text-anchor="end">LED (green) beside it</text>
+<line x1="205" y1="120" x2="150" y2="120" stroke="currentColor" marker-start="url(#dt)"/>
+<text x="146" y="108" text-anchor="end" font-weight="800">E-paper 1.54"</text>
+<text x="146" y="126" text-anchor="end">200 × 200, black/white</text>
+<text x="146" y="144" text-anchor="end">keeps the image unpowered</text>
+<line x1="280" y1="382" x2="280" y2="412" stroke="currentColor" marker-start="url(#dt)"/>
+<text x="272" y="430" text-anchor="end" font-weight="800">USB-C</text>
+<text x="272" y="447" text-anchor="end">power, charging, flashing</text>
+<line x1="335" y1="384" x2="335" y2="412" stroke="currentColor" marker-start="url(#dt)"/>
+<text x="345" y="430" font-weight="800">Grove port</text>
+<text x="345" y="447">I2C sensors (unused)</text>
+</g>
+<g font-size="12" fill="var(--mute)"><text x="280" y="300" text-anchor="middle">inside: ESP32 · BM8563 RTC</text><text x="280" y="317" text-anchor="middle">390 mAh battery · buzzer</text></g>
+</svg>
+<figcaption>Button positions as in M5Stack's documentation. If your unit is laid out differently, each button still does what its label says. The screen shows a simplified main page.</figcaption>
+</figure>
+
+<div>
+<h3 style="margin-top:0">What the buttons do</h3>
+<table class="stack">
+<thead><tr><th>Control</th><th>While the clock is off</th><th>While it is awake</th></tr></thead>
+<tbody>
+<tr><td class="k">Power button</td><td>Switches it on (on battery)</td><td>Nothing</td></tr>
+<tr><td class="k">Wheel press</td><td>Wakes it (on USB only)</td><td>Back to the main page</td></tr>
+<tr><td class="k">Wheel up</td><td>Nothing</td><td>Previous page</td></tr>
+<tr><td class="k">Wheel down</td><td>Nothing</td><td>Next page</td></tr>
+<tr><td class="k">Wheel hold 2 s</td><td>Nothing</td><td>Opens the settings page</td></tr>
+<tr><td class="k">Top button</td><td>Nothing</td><td>Syncs the clock over Wi-Fi now</td></tr>
+</tbody>
+</table>
+<p class="muted">After 30 seconds without a press, it puts the main page back on screen and switches off. On USB it can't switch fully off, so it uses ESP32 deep sleep instead. That's why the wheel can wake it there.</p>
+<div class="stats">
+<div class="stat"><b>72</b><span>wake-ups on a December day in Islamabad</span></div>
+<div class="stat"><b>~2 s</b><span>awake per scheduled wake-up</span></div>
+<div class="stat"><b>1 / day</b><span>Wi-Fi use, for the time sync</span></div>
+</div>
+</div>
+</div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#cycle">Sleep cycle</a><a href="#day">A day of wake-ups</a><a href="#screens">Screens</a><a href="#settings">Settings</a><a href="#architecture">Architecture</a><a href="#storage">Memory and power</a><a href="#status">Tested so far</a>
+</nav>
+
+<section class="band" id="cycle">
+<div class="wrap">
+<h2>Every wake-up follows the same path, then the board switches off</h2>
+<p>Something switches the board on: the clock chip's timer, the power button, or a wheel press on USB. It always ends by working out when it should next wake, setting that timer, and switching off. Nothing keeps running in between.</p>
+<div class="scroll">
+<svg class="flow" viewBox="0 0 1080 480" role="img" aria-label="Flowchart of one wake-up: switched on, load settings, read the clock, sync over Wi-Fi once a day, then either a quick scheduled redraw with an optional beep, or interactive mode for button presses, both ending with planning the next wake, saving state and switching off.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.6">
+<!-- row 1 boxes -->
+<rect x="40" y="30" width="150" height="58" rx="6" stroke-width="2.5"/>
+<rect x="230" y="30" width="150" height="58" rx="6"/>
+<rect x="420" y="30" width="150" height="58" rx="6"/>
+<rect x="610" y="30" width="150" height="58" rx="6"/>
+<path d="M870 24 L940 59 L870 94 L800 59Z"/>
+<rect x="960" y="30" width="110" height="58" rx="6" stroke-dasharray="5 4"/>
+<!-- row 2 -->
+<path d="M870 184 L950 222 L870 260 L790 222Z"/>
+<rect x="610" y="193" width="150" height="58" rx="6"/>
+<rect x="420" y="193" width="150" height="58" rx="6"/>
+<rect x="230" y="193" width="150" height="58" rx="6"/>
+<rect x="40" y="193" width="150" height="58" rx="6" stroke="var(--red)"/>
+<!-- row 3 -->
+<rect x="795" y="370" width="150" height="58" rx="6"/>
+<rect x="610" y="370" width="150" height="58" rx="6"/>
+<rect x="420" y="370" width="150" height="58" rx="6"/>
+<rect x="230" y="370" width="150" height="58" rx="6"/>
+<rect x="40" y="370" width="150" height="58" rx="6" stroke-width="2.5"/>
+</g>
+<g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#ah)">
+<line x1="190" y1="59" x2="228" y2="59"/><line x1="380" y1="59" x2="418" y2="59"/><line x1="570" y1="59" x2="608" y2="59"/><line x1="760" y1="59" x2="798" y2="59"/>
+<line x1="940" y1="59" x2="958" y2="59"/>
+<line x1="870" y1="94" x2="870" y2="182"/>
+<line x1="790" y1="222" x2="762" y2="222"/><line x1="610" y1="222" x2="572" y2="222"/><line x1="420" y1="222" x2="382" y2="222"/><line x1="230" y1="222" x2="192" y2="222"/>
+<line x1="870" y1="260" x2="870" y2="368"/>
+<line x1="795" y1="399" x2="762" y2="399"/><line x1="610" y1="399" x2="572" y2="399"/><line x1="420" y1="399" x2="382" y2="399"/><line x1="230" y1="399" x2="192" y2="399"/>
+<path d="M115 251 V310 H495 V368"/>
+<path d="M40 399 H16 V59 H38" stroke="var(--red)"/>
+</g>
+<g font-size="13" fill="currentColor" text-anchor="middle">
+<text x="115" y="55" font-weight="800">Switched on</text><text x="115" y="73">boot, ~0.3 s</text>
+<text x="305" y="55" font-weight="700">Load settings</text><text x="305" y="73">and state from flash</text>
+<text x="495" y="55" font-weight="700">Read the clock</text><text x="495" y="73">from the RTC (UTC)</text>
+<text x="685" y="55" font-weight="700">Wi-Fi time sync</text><text x="685" y="73">if 24 h since the last</text>
+<text x="870" y="55" font-weight="700">Clock</text><text x="870" y="70" font-weight="700">set?</text>
+<text x="1015" y="55" font-weight="700">Settings</text><text x="1015" y="73">page</text>
+<text x="950" y="50" font-size="12" fill="var(--mute)">no</text>
+<text x="884" y="140" font-size="12" fill="var(--mute)" text-anchor="start">yes</text>
+<text x="870" y="218" font-weight="700">Woken by</text><text x="870" y="234" font-weight="700">the timer?</text>
+<text x="776" y="212" font-size="12" fill="var(--mute)">yes</text>
+<text x="884" y="320" font-size="12" fill="var(--mute)" text-anchor="start">no: a button</text>
+<text x="685" y="218" font-weight="700">Prayer ≤ 45 s away?</text><text x="685" y="236">stay awake for it</text>
+<text x="495" y="218" font-weight="700">Draw main page</text><text x="495" y="236">in memory</text>
+<text x="305" y="218" font-weight="700">Changed?</text><text x="305" y="236">then refresh e-paper</text>
+<text x="115" y="218" font-weight="700" fill="var(--red)">Prayer started?</text><text x="115" y="236">beep 3 times</text>
+<text x="870" y="395" font-weight="700">Interactive</text><text x="870" y="413">pages and buttons</text>
+<text x="685" y="395" font-weight="700">30 s untouched</text><text x="685" y="413">main page, clean refresh</text>
+<text x="495" y="395" font-weight="700">Plan next wake</text><text x="495" y="413">see the timeline below</text>
+<text x="305" y="395" font-weight="700">Save state</text><text x="305" y="413">only if changed</text>
+<text x="115" y="395" font-weight="800">Switch off</text><text x="115" y="413">battery: fully off</text>
+<text x="1015" y="110" font-size="12" fill="var(--mute)">saved: restart</text>
+<text x="70" y="465" font-size="12" fill="var(--red)" text-anchor="start">RTC timer · power button · wheel on USB: back to the start</text>
+</g>
+</svg>
+</div>
+<p class="muted">On battery the clock chip (BM8563 RTC) switches the board on at the planned time. On USB the board can't switch off, so it deep-sleeps instead with the same timer, and a wheel press wakes it too. The clock chip keeps UTC, and the time zone is applied in software, which is how daylight saving works.</p>
+</div>
+</section>
+
+<section class="band" id="day">
+<div class="wrap">
+<h2>It wakes when the screen would be wrong, plus around each prayer</h2>
+<p>The next wake time is the earliest of these:</p>
+<ul>
+<li>the next half hour on the clock, every 10 minutes within an hour of a prayer, or every hour overnight</li>
+<li>15 and 5 minutes before the next prayer or sunrise</li>
+<li>the exact moment it starts</li>
+<li>10 minutes later, to clear "time has started"</li>
+<li>midnight, for the new date</li>
+</ul>
+<p>This is the real schedule, worked out by the clock's own code for Islamabad on 9 December 2026.</p>
+<div class="fig"><svg id="tl" role="img" aria-label="Timeline of 72 wake-ups across the day, hourly at night, every 30 minutes by day, clustered before each prayer."></svg></div>
+<p class="muted"><span class="red">Red</span>: the moment a prayer starts (it beeps). Black: in the 15 minutes before a prayer or sunrise. Grey: routine updates. Each wake takes about 2 seconds.</p>
+</div>
+</section>
+
+<section class="band" id="screens">
+<div class="wrap">
+<h2>Four pages, cycled with the wheel</h2>
+<div class="screen">
+<svg class="epd" viewBox="0 0 200 200" role="img" aria-label="The main page at 16:05: Hijri and Gregorian date, sun arc from sunrise to sunset with the sun past Asr, moon in the middle, next prayer Maghrib at 16:59 in 54 minutes, and the six-cell timetable with Maghrib highlighted.">
+<g font-family="Archivo,sans-serif" fill="#111">
+<text x="3" y="12" font-size="11">28 Jumada II 1448</text><text x="197" y="12" font-size="11" text-anchor="end">Wed 9 Dec</text>
+<line x1="0" y1="17" x2="200" y2="17" stroke="#111"/>
+<path d="M12 80 A88 52 0 0 1 188 80" fill="none" stroke="#111" stroke-dasharray="1 3"/>
+<path d="M12 80 A88 52 0 0 1 178 55" fill="none" stroke="#111" stroke-width="2"/>
+<line x1="4" y1="80" x2="196" y2="80" stroke="#111"/>
+<path d="M100 24 l-3 -5 h6z M158 38 l-3 -5 h6z"/>
+<circle cx="178" cy="55" r="8" fill="#fff" stroke="#111"/><circle cx="178" cy="55" r="5"/>
+<circle cx="100" cy="56" r="10" fill="#111" stroke="#111"/>
+<text x="3" y="94" font-size="11">07:00</text><text x="100" y="94" font-size="11" text-anchor="middle">Islamabad</text><text x="197" y="94" font-size="11" text-anchor="end">16:59</text>
+<text x="6" y="109" font-size="7">NEXT</text>
+<text x="5" y="128" font-size="17" font-weight="800">Maghrib</text>
+<text x="197" y="130" font-size="26" font-weight="800" text-anchor="end">16:59</text>
+<text x="6" y="145" font-size="11">in 54 min</text>
+<line x1="0" y1="150" x2="200" y2="150" stroke="#111"/>
+<g font-size="6.5" text-anchor="middle"><text x="33" y="159">FAJR</text><text x="99" y="159">SUNRISE</text><text x="165" y="159">DHUHR</text><text x="33" y="183">ASR</text><text x="165" y="183">ISHA</text></g>
+<g font-size="11" font-weight="800" text-anchor="middle"><text x="33" y="172">05:31</text><text x="99" y="172">07:00</text><text x="165" y="172">12:00</text><text x="33" y="196">15:21</text><text x="165" y="196">18:28</text></g>
+<rect x="67" y="176" width="64" height="22" rx="3"/>
+<text x="99" y="183" font-size="6.5" text-anchor="middle" fill="#fff">MAGHRIB</text><text x="99" y="196" font-size="11" font-weight="800" text-anchor="middle" fill="#fff">16:59</text>
+</g>
+<g font-family="Archivo,sans-serif" font-size="9" font-weight="700" fill="#fff">
+<circle cx="190" cy="27" r="7" fill="#e4002b"/><text x="190" y="30" text-anchor="middle">A</text>
+<circle cx="60" cy="40" r="7" fill="#e4002b"/><text x="60" y="43" text-anchor="middle">B</text>
+<circle cx="122" cy="62" r="7" fill="#e4002b"/><text x="122" y="65" text-anchor="middle">C</text>
+<circle cx="80" cy="121" r="7" fill="#e4002b"/><text x="80" y="124" text-anchor="middle">D</text>
+<circle cx="60" cy="176" r="7" fill="#e4002b"/><text x="60" y="179" text-anchor="middle">E</text>
+</g>
+</svg>
+<ol class="legend">
+<li><span class="dot">A</span><span><b>Dates.</b> The Hijri date on the left changes at Maghrib, because the Islamic day starts at sunset. The Gregorian date is on the right.</span></li>
+<li><span class="dot">B</span><span><b>Sun path.</b> A half-ellipse from sunrise to sunset. The solid part is the path already travelled, and the dot is the sun now. Small marks show Dhuhr and Asr. Sunrise and sunset times sit under the horizon, with the city between them.</span></li>
+<li><span class="dot">C</span><span><b>Moon.</b> Drawn in its real phase. It's bigger at night, when the sun isn't on the arc.</span></li>
+<li><span class="dot">D</span><span><b>Next.</b> The next prayer, its time and a countdown. In the last 15 minutes this block turns black ("Maghrib in 12 min, Asr time is ending"). For 10 minutes after a prayer starts it says "Maghrib: time has started".</span></li>
+<li><span class="dot">E</span><span><b>Today's six times.</b> The next one is highlighted.</span></li>
+</ol>
+</div>
+
+<div class="pages">
+<div class="page"><span class="n">Page 1 · main</span><h3>Now and next</h3><p>The screen above. It's always the page left on screen when the clock goes to sleep.</p></div>
+<div class="page"><span class="n">Page 2</span><h3>Timetable</h3><p>Today's and tomorrow's six times side by side, plus the method and Asr setting.</p></div>
+<div class="page"><span class="n">Page 3</span><h3>Moon</h3><p>A large moon disc with % lit, phase name, age in days, the full Hijri date, and the next full and new moon.</p></div>
+<div class="page"><span class="n">Page 4</span><h3>Info</h3><p>City, coordinates, time zone, method, Hijri adjustment, Wi-Fi network, last time sync and battery level.</p></div>
+</div>
+<p class="muted" style="margin-top:12px">Roll the wheel down to go 1 → 2 → 3 → 4 → 1, and up to go back. Press the wheel to jump to page 1. Page flips use the fast refresh; the final screen before sleep gets a clean full refresh.</p>
+</div>
+</section>
+
+<section class="band" id="settings">
+<div class="wrap">
+<h2>Settings open from the clock and are filled in on your phone</h2>
+<p>Hold the wheel for 2 seconds. The clock tries your home Wi-Fi first. If it can't connect (on the very first setup, or with a wrong password), it opens its own hotspot instead.</p>
+<div class="paths">
+<div class="path">
+<h3>Normal: over your home Wi-Fi</h3>
+<ol>
+<li>The screen shows a QR code, the address (for example <code>http://192.168.1.42</code>, or <code>prayerclock.local</code>) and a 4-digit <b>PIN</b>.</li>
+<li>Open it on any phone or laptop on the same network.</li>
+<li>Change what you like, type the PIN and press Save. The PIN stops anyone else on the network from changing it.</li>
+<li>While it's connected, the clock also syncs its time from the internet.</li>
+</ol>
+</div>
+<div class="path alt">
+<h3>First setup: the clock's own hotspot</h3>
+<ol>
+<li>The screen shows a QR code for the Wi-Fi network <code>PrayerClock-Setup</code>, with a new random 8-digit password each time.</li>
+<li>Scan it to join, then open <code>192.168.4.1</code> (most phones open it automatically).</li>
+<li>Enter your home Wi-Fi along with the other settings, then press Save.</li>
+<li>Its clock is set from your phone's time.</li>
+</ol>
+</div>
+</div>
+<p class="muted">Either way, a wheel press cancels. If no one opens the page within 5 minutes, it closes and the clock goes back to sleep. Saving restarts the clock with the new settings.</p>
+
+<h3>Everything on the settings page</h3>
+<table class="stack">
+<thead><tr><th>Setting</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td class="k">City preset</td><td>Islamabad</td><td>27 presets (8 in Pakistan, plus the Gulf, Turkey, Egypt, South and Southeast Asia, Europe, North America, Sydney). Picking one fills in everything below.</td></tr>
+<tr><td class="k">Name on screen</td><td>Islamabad</td><td>Any text, up to 31 characters.</td></tr>
+<tr><td class="k">Latitude, longitude</td><td>33.6844, 73.0479</td><td>Any place on Earth. Copy them from a map app.</td></tr>
+<tr><td class="k">Time zone</td><td>Pakistan (UTC+5)</td><td>19 presets, or your own POSIX TZ string. Daylight saving is automatic.</td></tr>
+<tr><td class="k">Method</td><td>Karachi</td><td>MWL, ISNA, Egypt, Umm al-Qura, Karachi, Tehran or Jafari.</td></tr>
+<tr><td class="k">Asr</td><td>Hanafi</td><td>Or Standard (Shafi'i, Maliki, Hanbali).</td></tr>
+<tr><td class="k">Hijri adjustment</td><td>None</td><td>−2 to +2 days, to match your local moon-sighting announcement.</td></tr>
+<tr><td class="k">Minute offsets</td><td>0 each</td><td>Per prayer, −30 to +30, to match a mosque timetable.</td></tr>
+<tr><td class="k">Beep at prayer time</td><td>On</td><td>Three short beeps when each prayer starts.</td></tr>
+<tr><td class="k">24-hour clock</td><td>On</td><td>Off shows 3:21 instead of 15:21.</td></tr>
+<tr><td class="k">Wi-Fi network and password</td><td>None</td><td>Optional. Used once a day for the time sync and for opening settings. The password is never shown back on the page.</td></tr>
+</tbody>
+</table>
+<p class="muted">Northern summers, where Fajr and Isha angles never happen, are handled by an angle-based rule. That rule is fixed in the code and isn't on the page.</p>
+</div>
+</section>
+
+<section class="band" id="architecture">
+<div class="wrap">
+<h2>Architecture: an app on top, maths at the bottom, hardware in between</h2>
+<p>Each layer only calls the layer below it. The bottom layer is plain C++ with no hardware, so it's tested on the PC with <code>make test</code>, including a simulation of a full day of wake-ups.</p>
+<div class="scroll">
+<svg class="flow" viewBox="0 0 1080 360" role="img" aria-label="Four layers: the PrayerClock sketch; prayer clock blocks (settings, settings page, screen drawing, wake schedule); Core Ink system (power, clock, Wi-Fi time, screen, buzzer); and pure maths (prayer times, Hijri and moon). M5Unified, M5GFX and the ESP32 Arduino core sit beside the hardware layers.">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.6">
+<rect x="20" y="16" width="800" height="62" rx="6" stroke-width="2.5"/>
+<rect x="20" y="104" width="190" height="62" rx="6"/><rect x="223" y="104" width="190" height="62" rx="6"/><rect x="426" y="104" width="190" height="62" rx="6"/><rect x="630" y="104" width="190" height="62" rx="6" stroke="var(--red)"/>
+<rect x="20" y="192" width="800" height="62" rx="6"/>
+<rect x="20" y="280" width="395" height="62" rx="6" stroke="var(--red)"/><rect x="425" y="280" width="395" height="62" rx="6" stroke="var(--red)"/>
+<rect x="860" y="104" width="200" height="150" rx="6" stroke-dasharray="5 4"/>
+</g>
+<g stroke="currentColor" stroke-width="1.4" marker-end="url(#ah2)">
+<line x1="420" y1="78" x2="420" y2="101"/><line x1="420" y1="166" x2="420" y2="189"/><line x1="420" y1="254" x2="420" y2="277"/>
+<line x1="820" y1="223" x2="857" y2="223"/><line x1="820" y1="135" x2="857" y2="135"/>
+</g>
+<g font-size="13" fill="currentColor" text-anchor="middle">
+<text x="420" y="42" font-weight="800">examples/PrayerClock/PrayerClock.ino</text><text x="420" y="61">wakes, decides scheduled or interactive, handles buttons and serial commands, sleeps</text>
+<text x="115" y="130" font-weight="700">ClockSettings</text><text x="115" y="148">settings, presets, flash</text>
+<text x="318" y="130" font-weight="700">SetupPortal</text><text x="318" y="148">Wi-Fi + PIN, or hotspot</text>
+<text x="521" y="130" font-weight="700">PrayerUI</text><text x="521" y="148">four pages, sun arc, moon</text>
+<text x="725" y="130" font-weight="700">PrayerSchedule</text><text x="725" y="148">next prayer, next wake</text>
+<text x="420" y="218" font-weight="700">core/InkSystem</text><text x="420" y="237">wake reason · timer sleep · UTC clock and RTC · Wi-Fi time sync · frame check and refresh · buzzer</text>
+<text x="217" y="306" font-weight="700">astro/PrayerTimes</text><text x="217" y="325">7 methods, Asr, high latitudes</text>
+<text x="622" y="306" font-weight="700">astro/Lunar</text><text x="622" y="325">Hijri date, moon phase, new and full moon</text>
+<text x="960" y="160" font-weight="700">M5Unified</text><text x="960" y="180">M5GFX</text><text x="960" y="200">ESP32 Arduino core</text><text x="960" y="220" fill="var(--mute)">WiFi, WebServer, NVS</text>
+</g>
+<text x="20" y="356" font-size="12" fill="var(--red)">red outline: plain C++, tested on the PC</text>
+</svg>
+</div>
+<table class="stack" style="margin-top:14px">
+<thead><tr><th>File</th><th>Job</th></tr></thead>
+<tbody>
+<tr><td class="k">src/CoreInkKit.h</td><td>The one include for sketches. On the PC it pulls in only the maths.</td></tr>
+<tr><td class="k">src/astro/</td><td>Prayer times by angle and shadow length, the tabular Hijri calendar, and moon longitude and phase (a shortened Meeus series).</td></tr>
+<tr><td class="k">src/prayer/PrayerSchedule</td><td>Which prayer is current and which is next, and the "soon" and "now" phases. Picks the next wake time and adjusts for the clock chip's minute rounding.</td></tr>
+<tr><td class="k">src/core/InkSystem</td><td>Everything specific to the Core Ink, shared by the future door-sign, ticker and Bluetooth examples.</td></tr>
+<tr><td class="k">src/prayer/ClockSettings, SetupPortal, PrayerUI</td><td>The prayer clock's settings, settings page and screens.</td></tr>
+<tr><td class="k">examples/PrayerClock</td><td>The sketch you open in the Arduino IDE. Board <b>M5CoreInk</b>, partition scheme <b>Minimal SPIFFS</b>.</td></tr>
+<tr><td class="k">test/host/</td><td>Checks against published times, plus the simulated day. Run with <code>make test</code>.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="band" id="storage">
+<div class="wrap">
+<div class="two">
+<div>
+<h2>What it remembers</h2>
+<p>When it switches off, the ESP32 forgets everything except flash. Two records are kept there (the namespace <code>cik-prayer</code>):</p>
+<table>
+<thead><tr><th>Record</th><th>Contents</th><th>Written</th></tr></thead>
+<tbody>
+<tr><td class="k">cfg</td><td>All settings from the page</td><td>On Save</td></tr>
+<tr><td class="k">state</td><td>Last time sync and last attempt, a fingerprint of what's on screen, the last prayer it beeped for, and the Wi-Fi channel for a faster reconnect</td><td>At sleep, only if changed</td></tr>
+</tbody>
+</table>
+<p class="muted">Because of the screen fingerprint, it skips the 1–2 s refresh, with its flicker, when the picture is the same. The beep record stops it beeping twice for one prayer.</p>
+<h3>Serial commands (USB, 115200 baud, while awake)</h3>
+<table>
+<tbody>
+<tr><td class="k"><code>time 1796812927</code></td><td>Set the clock (Unix time, from <code>date +%s</code>)</td></tr>
+<tr><td class="k"><code>page 0</code> to <code>page 3</code></td><td>Show a page</td></tr>
+<tr><td class="k"><code>times</code></td><td>Print today's times, Hijri date and moon</td></tr>
+<tr><td class="k"><code>setup</code></td><td>Open the settings page</td></tr>
+<tr><td class="k"><code>sleep</code></td><td>Switch off now</td></tr>
+</tbody>
+</table>
+</div>
+<div>
+<h2>Battery: an estimate, not yet measured</h2>
+<table>
+<thead><tr><th>Activity</th><th style="text-align:right">Per day</th></tr></thead>
+<tbody>
+<tr><td>72 wakes × ~2 s × ~50 mA</td><td style="text-align:right;white-space:nowrap">≈ 2.0 mAh</td></tr>
+<tr><td>One Wi-Fi sync, ~5 s × ~130 mA</td><td style="text-align:right;white-space:nowrap">≈ 0.2 mAh</td></tr>
+<tr><td>Each button wake, 30 s × ~40 mA</td><td style="text-align:right;white-space:nowrap">≈ 0.3 mAh</td></tr>
+<tr><td>Switched off</td><td style="text-align:right;white-space:nowrap">a few µA</td></tr>
+</tbody>
+</table>
+<p>That works out to roughly <b>2–3 mAh a day</b>, so on paper the 390 mAh battery would last a few months. Real life will be shorter (battery self-discharge, colder rooms). The next step is to measure it with a USB power meter before quoting any number.</p>
+<h3>Things to know</h3>
+<ul>
+<li>Plugged into USB, it never switches fully off. Test battery behaviour unplugged.</li>
+<li>The factory firmware stored local time in the clock chip. This clock stores UTC, so the first sync or setup corrects it.</li>
+<li>The buzzer can only beep. Playing the azan would need a speaker module on the HAT header and much more battery.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="status">
+<div class="wrap">
+<h2>Tested so far</h2>
+<table class="stack">
+<thead><tr><th>Part</th><th>Status</th><th>How</th></tr></thead>
+<tbody>
+<tr><td class="k">Prayer, sun, Hijri and moon maths</td><td class="ok">Passes</td><td>Against published times for Amsterdam and Makkah, 1 Ramadan 1447, and January 2026 moon phases</td></tr>
+<tr><td class="k">Wake schedule</td><td class="ok">Passes</td><td>A simulated day in Islamabad: 72 wakes, all 5 prayer alerts</td></tr>
+<tr><td class="k">Scheduled wakes on the board</td><td class="ok">Works</td><td>On USB: woke on time at 15:16:35 and 15:21:06, and detected as timer wakes</td></tr>
+<tr><td class="k">Prayer alert</td><td class="ok">Works</td><td>Clock set 40 s before Maghrib: woke at 16:59:26 and logged the alert</td></tr>
+<tr><td class="k">Hotspot settings page</td><td class="ok">Starts</td><td>The hotspot comes up with a random password. The form hasn't been used from a phone yet.</td></tr>
+<tr><td class="k">Screen layout</td><td class="todo">Not checked</td><td>Needs a photo of the real screen</td></tr>
+<tr><td class="k">Home Wi-Fi settings and PIN, daily sync</td><td class="todo">Not checked</td><td>Needs your Wi-Fi entered once</td></tr>
+<tr><td class="k">Battery: full power-off and RTC wake</td><td class="todo">Not checked</td><td>Needs it unplugged</td></tr>
+<tr><td class="k">Hearing the beep</td><td class="todo">Not checked</td><td>The log shows the alert fired; it needs a person nearby to hear it</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<script>
+{
+const P=[19902,25229,43202,55295,61166,61166,66493];
+const N=["Fajr","Sunrise","Dhuhr","Asr","Sunset","Maghrib","Isha"];
+const W=[[60,0],[3600,0],[7200,0],[10800,0],[14400,0],[18000,0],[18600,0],[19002,1],[19200,1],[19602,1],[19902,2],[20502,0],[21600,0],[23400,0],[24000,0],[24329,1],[24600,1],[24929,1],[25229,0],[27000,0],[28800,0],[30600,0],[32400,0],[34200,0],[36000,0],[37800,0],[39600,0],[41400,0],[42000,0],[42302,1],[42600,1],[42902,1],[43202,2],[43802,0],[45000,0],[46800,0],[48600,0],[50400,0],[52200,0],[52800,0],[53400,0],[54000,0],[54395,1],[54600,1],[54995,1],[55295,2],[55895,0],[57600,0],[58200,0],[58800,0],[59400,0],[60000,0],[60266,1],[60600,1],[60866,1],[61166,2],[61766,0],[63000,0],[63600,0],[64200,0],[64800,0],[65400,0],[65593,1],[66000,1],[66193,1],[66493,2],[67093,0],[68400,0],[72000,0],[75600,0],[79200,0],[82800,0]];
+const s=document.getElementById('tl');
+const hm=t=>String(Math.floor(t/3600)).padStart(2,'0')+':'+String(Math.floor(t%3600/60)).padStart(2,'0');
+const draw=()=>{
+  const w=s.clientWidth,h=s.clientHeight,L=8,R=8,top=52,base=h-34;
+  const x=t=>L+(w-L-R)*t/86400;
+  const narrow=w<560;
+  let o='';
+  for(let hr=0;hr<=24;hr+=narrow?6:3){const X=x(hr*3600);o+=`<line x1="${X}" y1="${top-4}" x2="${X}" y2="${base}" stroke="var(--line)"/><text x="${X}" y="${base+20}" font-size="13" text-anchor="${hr==0?'start':hr==24?'end':'middle'}" fill="var(--mute)">${String(hr).padStart(2,'0')}:00</text>`;}
+  o+=`<line x1="${L}" y1="${base}" x2="${w-R}" y2="${base}" stroke="var(--ink)" stroke-width="1.5"/>`;
+  for(const [t,ph] of W){const X=x(t);const c=ph==2?'var(--red)':ph==1?'var(--ink)':'var(--mute)';const y1=ph==2?top:ph==1?top+22:top+44;o+=`<line x1="${X}" y1="${y1}" x2="${X}" y2="${base}" stroke="${c}" stroke-width="${ph==2?3:2}"/>`;}
+  const shown=[[0,40],[1,20],[2,40],[3,20],[5,40],[6,20]];
+  for(const [i,y] of shown){const X=x(P[i]);o+=`<text x="${X}" y="${y}" font-size="13" font-weight="700" text-anchor="middle" fill="${i==1?'var(--mute)':'var(--ink)'}">${N[i]}${narrow?'':' '+hm(P[i])}</text>`;}
+  s.innerHTML=o;
+};
+const ro=new ResizeObserver(draw);ro.observe(s);
+}
+</script>
+</body>
