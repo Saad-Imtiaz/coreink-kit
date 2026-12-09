@@ -1,13 +1,14 @@
 #include "ClockSettings.h"
 
 #include <Preferences.h>
+#include <math.h>
 #include <string.h>
 
 namespace cik {
 namespace {
 
 constexpr const char* kNs = "cik-prayer";
-constexpr uint16_t kVersion = 1;  // bump when the struct layout changes
+constexpr uint16_t kVersion = 2;  // bump when the struct layout changes
 
 constexpr uint8_t MWL = static_cast<uint8_t>(CalcMethod::MWL);
 constexpr uint8_t ISNA = static_cast<uint8_t>(CalcMethod::ISNA);
@@ -92,6 +93,46 @@ void defaultSettings(ClockSettings& s) {
   s.highLat = static_cast<uint8_t>(HighLatRule::AngleBased);
   s.buzzer = 1;
   s.use24h = 1;
+  const ForbiddenConfig fc;
+  s.forbidEnabled = fc.enabled;
+  s.forbidSunriseMin = fc.sunriseMin;
+  s.forbidZenithMin = fc.zenithMin;
+  s.forbidSunsetMin = fc.sunsetMin;
+}
+
+void applyCity(ClockSettings& s, int i) {
+  if (i < 0 || i >= kCityCount) return;
+  const CityPreset& c = kCities[i];
+  memset(s.city, 0, sizeof(s.city));
+  strncpy(s.city, c.name, sizeof(s.city) - 1);
+  s.lat = c.lat;
+  s.lon = c.lon;
+  memset(s.tz, 0, sizeof(s.tz));
+  strncpy(s.tz, c.tz, sizeof(s.tz) - 1);
+  s.method = c.method;
+  s.asr = c.asr;
+}
+
+int findCity(const ClockSettings& s) {
+  for (int i = 0; i < kCityCount; ++i)
+    if (strcmp(kCities[i].name, s.city) == 0 && fabs(kCities[i].lat - s.lat) < 1e-3 &&
+        fabs(kCities[i].lon - s.lon) < 1e-3)
+      return i;
+  return -1;
+}
+
+void forgetWifi(ClockSettings& s) {
+  memset(s.wifiSsid, 0, sizeof(s.wifiSsid));
+  memset(s.wifiPass, 0, sizeof(s.wifiPass));
+}
+
+ForbiddenConfig forbiddenFrom(const ClockSettings& s) {
+  ForbiddenConfig f;
+  f.enabled = s.forbidEnabled;
+  f.sunriseMin = s.forbidSunriseMin;
+  f.zenithMin = s.forbidZenithMin;
+  f.sunsetMin = s.forbidSunsetMin;
+  return f;
 }
 
 bool loadSettings(ClockSettings& s) {

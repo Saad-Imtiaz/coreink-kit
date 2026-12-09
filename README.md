@@ -18,8 +18,9 @@ powers off again. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Status
 - [x] `src/astro`: prayer times (7 methods, Hanafi/Standard Asr, high-latitude rules),
       tabular Hijri date, moon phase/age/new and full moon. Host-tested.
-- [ ] `src/core`: runner, power, screen, network, storage
-- [ ] examples
+- [x] `src/core`: power/wake, RTC clock + time zones, e-paper push with frame CRC, QR Wi-Fi provisioning
+- [x] PrayerClock: on-device menu, forbidden times, wake-only-on-change schedule (~18 wakes/day)
+- [ ] DoorSign, NotifyTicker, BleGadget
 
 ## Build
 Arduino IDE 2:
@@ -27,7 +28,7 @@ Arduino IDE 2:
    under File > Preferences > Additional boards manager URLs, then install **M5Stack** in the Boards Manager.
 2. Libraries: install **M5Unified** and **M5GFX** from the Library Manager.
 3. Put this folder in `~/Arduino/libraries/CoreInkKit` (a symlink works).
-4. Board: **M5CoreInk**, Port: `/dev/ttyACM1`, then open File > Examples > CoreInkKit.
+4. Board: **M5CoreInk**, Partition Scheme: **Minimal SPIFFS**, Port: `/dev/ttyACM1`, then open File > Examples > CoreInkKit.
 
 Host tests for the maths (no board needed): `make test`
 Linux: your user must be in the `dialout` group to flash the board.

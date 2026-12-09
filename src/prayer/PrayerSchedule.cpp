@@ -3,91 +3,106 @@
 namespace cik {
 namespace {
 
-// The events the clock counts down to, in order. Sunset is skipped: it is the
-// same moment as Maghrib in most methods and Maghrib is what people wait for.
-constexpr Prayer kShown[] = {Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha};
+struct Segment {
+  time_t start;
+  PrayerPhase phase;  // Prayer, Forbidden or NoPrayer
+  Prayer prayer;
+  ForbiddenKind forbidden;
+};
 
-bool isPrayer(Prayer p) { return p != Sunrise && p != Sunset; }
+constexpr int kMaxSeg = 24;
+
+struct Timeline {
+  Segment s[kMaxSeg];
+  int n = 0;
+  void add(time_t t, PrayerPhase ph, Prayer p = Fajr, ForbiddenKind f = ForbiddenKind::None) {
+    if (n < kMaxSeg) s[n++] = {t, ph, p, f};
+  }
+};
+
+void addDay(Timeline& tl, const PrayerDay& d, const ForbiddenConfig& fc) {
+  auto ok = [&](Prayer p) { return d.valid[p]; };
+  if (ok(Fajr)) tl.add(d.t[Fajr], PrayerPhase::Prayer, Fajr);
+  if (ok(Sunrise)) {
+    if (fc.enabled) {
+      tl.add(d.t[Sunrise], PrayerPhase::Forbidden, Sunrise, ForbiddenKind::Sunrise);
+      tl.add(d.t[Sunrise] + fc.sunriseMin * 60, PrayerPhase::NoPrayer);
+    } else {
+      tl.add(d.t[Sunrise], PrayerPhase::NoPrayer);
+    }
+  }
+  if (ok(Dhuhr)) {
+    if (fc.enabled)
+      tl.add(d.t[Dhuhr] - fc.zenithMin * 60, PrayerPhase::Forbidden, Dhuhr, ForbiddenKind::Zenith);
+    tl.add(d.t[Dhuhr], PrayerPhase::Prayer, Dhuhr);
+  }
+  if (ok(Asr)) tl.add(d.t[Asr], PrayerPhase::Prayer, Asr);
+  if (ok(Sunset) && fc.enabled)
+    tl.add(d.t[Sunset] - fc.sunsetMin * 60, PrayerPhase::Forbidden, Sunset, ForbiddenKind::Sunset);
+  if (ok(Sunset) && ok(Maghrib) && d.t[Maghrib] > d.t[Sunset])  // Jafari/Tehran: gap after sunset
+    tl.add(d.t[Sunset], PrayerPhase::NoPrayer);
+  if (ok(Maghrib)) tl.add(d.t[Maghrib], PrayerPhase::Prayer, Maghrib);
+  if (ok(Isha)) tl.add(d.t[Isha], PrayerPhase::Prayer, Isha);
+}
+
+Timeline build(const PrayerDay& y, const PrayerDay& d, const PrayerDay& t,
+               const ForbiddenConfig& fc) {
+  Timeline tl;
+  if (y.valid[Isha]) tl.add(y.t[Isha], PrayerPhase::Prayer, Isha);
+  addDay(tl, d, fc);
+  addDay(tl, t, fc);
+  // Keep it ordered even with odd offsets (insertion sort, n is tiny).
+  for (int i = 1; i < tl.n; ++i)
+    for (int j = i; j > 0 && tl.s[j].start < tl.s[j - 1].start; --j) {
+      const Segment tmp = tl.s[j];
+      tl.s[j] = tl.s[j - 1];
+      tl.s[j - 1] = tmp;
+    }
+  return tl;
+}
 
 }  // namespace
 
 PrayerStatus prayerStatus(time_t now, const PrayerDay& yesterday, const PrayerDay& today,
-                          const PrayerDay& tomorrow) {
-  // Timeline: yesterday's Isha, today's events, tomorrow's events.
-  PrayerEvent ev[1 + 2 * 6];
-  int n = 0;
-  if (yesterday.valid[Isha]) ev[n++] = {Isha, yesterday.t[Isha]};
-  const PrayerDay* days[] = {&today, &tomorrow};
-  for (const PrayerDay* d : days)
-    for (Prayer p : kShown)
-      if (d->valid[p]) ev[n++] = {p, d->t[p]};
-
+                          const PrayerDay& tomorrow, const ForbiddenConfig& fc) {
+  const Timeline tl = build(yesterday, today, tomorrow, fc);
   PrayerStatus st{};
-  st.phase = PrayerPhase::Normal;
-  st.current = {Isha, 0};
-  st.next = {Fajr, 0};
+  int cur = -1;
+  for (int i = 0; i < tl.n; ++i)
+    if (tl.s[i].start <= now) cur = i;
+  if (cur < 0 || cur + 1 >= tl.n) return st;  // ok = false
 
-  int nextIdx = -1;
-  for (int i = 0; i < n; ++i) {
-    if (ev[i].at > now) {
-      nextIdx = i;
+  const Segment& c = tl.s[cur];
+  st.ok = true;
+  st.phase = c.phase;
+  st.current = c.prayer;
+  st.forbidden = c.forbidden;
+  st.since = c.start;
+  st.until = tl.s[cur + 1].start;
+  for (int i = cur + 1; i < tl.n; ++i)
+    if (tl.s[i].phase == PrayerPhase::Prayer) {
+      st.next = {tl.s[i].prayer, tl.s[i].start};
       break;
     }
-  }
-  if (nextIdx < 0) return st;  // no data; caller shows an error
-
-  st.next = ev[nextIdx];
-  st.secondsToNext = static_cast<long>(st.next.at - now);
-
-  // The running prayer is the latest started real prayer (Sunrise ends Fajr).
-  for (int i = nextIdx - 1; i >= 0; --i) {
-    if (isPrayer(ev[i].prayer)) {
-      st.current = ev[i];
-      break;
-    }
-    if (ev[i].prayer == Sunrise) {  // between sunrise and Dhuhr: no prayer running
-      st.current = ev[i];
-      break;
-    }
-  }
-
-  if (nextIdx > 0 && now - ev[nextIdx - 1].at < kNowMinutes * 60 &&
-      isPrayer(ev[nextIdx - 1].prayer)) {
-    st.phase = PrayerPhase::Now;
-  } else if (st.secondsToNext <= kSoonMinutes * 60) {
-    st.phase = PrayerPhase::Soon;
-  }
+  if (c.phase == PrayerPhase::Prayer && st.until - now <= kSoonMinutes * 60)
+    st.phase = PrayerPhase::EndingSoon;
   return st;
 }
 
-time_t nextWake(time_t now, const PrayerStatus& st, int utcOffsetSec, time_t nextLocalMidnight) {
-  // Overnight (Isha running, Fajr far away) only the countdown changes: hourly is plenty.
-  const bool near = st.next.at && st.secondsToNext <= kNearMinutes * 60;
-  const bool night = st.current.prayer == Isha && st.phase == PrayerPhase::Normal;
-  const long grid = (near ? kNearTickMinutes : night ? 60 : kTickMinutes) * 60L;
-
-  time_t best = now + grid;
-  // Prayer moments are always honoured, even a second away; routine ticks
-  // need some distance so we don't wake twice in a row for nothing.
-  auto consider = [&](time_t t, long minGap) {
-    if (t >= now + minGap && t < best) best = t;
+time_t nextWake(time_t now, const PrayerDay& yesterday, const PrayerDay& today,
+                const PrayerDay& tomorrow, const ForbiddenConfig& fc, time_t nextLocalMidnight) {
+  const Timeline tl = build(yesterday, today, tomorrow, fc);
+  time_t best = now + kMaxSleepSec;
+  auto consider = [&](time_t t) {
+    if (t > now && t < best) best = t;
   };
-
-  // Regular tick, aligned to the local clock (:00/:30, or every 10 min when close),
-  // unless a prayer moment is due within 3 minutes after it anyway.
-  const long local = static_cast<long>(now) + utcOffsetSec;
-  const time_t tick = static_cast<time_t>((local / grid + 1) * grid - utcOffsetSec);
-  const bool redundant = (st.next.at && st.next.at >= tick && st.next.at - tick < 180) ||
-                         (st.phase == PrayerPhase::Now && tick < st.current.at + kNowMinutes * 60);
-  if (!redundant) consider(tick, 15);
-
-  if (st.next.at) {
-    consider(st.next.at - kSoonMinutes * 60, 15);
-    consider(st.next.at - 5 * 60, 15);
-    consider(st.next.at, 1);
+  for (int i = 0; i < tl.n; ++i) {
+    consider(tl.s[i].start);
+    // "ending soon" warning before a prayer time ends
+    if (i > 0 && tl.s[i - 1].phase == PrayerPhase::Prayer)
+      consider(tl.s[i].start - kSoonMinutes * 60);
   }
-  if (st.phase == PrayerPhase::Now) consider(st.current.at + kNowMinutes * 60, 15);
-  consider(nextLocalMidnight, 1);
+  consider(nextLocalMidnight);
   return best;
 }
 

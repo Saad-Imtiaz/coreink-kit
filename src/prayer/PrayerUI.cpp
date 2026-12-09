@@ -18,15 +18,6 @@ String fmtTime(time_t t, bool h24) {
   return b;
 }
 
-String fmtDuration(long sec) {
-  if (sec < 60) return "< 1 min";
-  const long min = sec / 60;
-  char b[24];
-  if (min < 60) snprintf(b, sizeof b, "%ld min", min);
-  else snprintf(b, sizeof b, "%ld h %02ld min", min / 60, min % 60);
-  return b;
-}
-
 String gregorianShort(time_t t) {
   struct tm lt;
   localtime_r(&t, &lt);
@@ -113,37 +104,47 @@ void sunArc(M5Canvas& c, const PrayerModel& m) {
   c.drawString(m.settings->city, kCx, kHorizon + 2);
 }
 
+const char* forbiddenName(ForbiddenKind k) {
+  switch (k) {
+    case ForbiddenKind::Sunrise: return "Sun is rising";
+    case ForbiddenKind::Zenith:  return "Zawal, sun at its height";
+    case ForbiddenKind::Sunset:  return "Sun is setting";
+    default:                     return "";
+  }
+}
+
+// What happens when the current segment ends, in words.
+String endingText(const PrayerStatus& st) {
+  if (st.current == Fajr) return "Fajr ends at sunrise";
+  return String(prayerName(st.current)) + " time is ending";
+}
+
+void inverseBlock(M5Canvas& c, int y0, int h, const String& title, const String& sub) {
+  c.fillRect(0, y0, 200, h, INK);
+  c.setTextColor(PAPER, INK);
+  c.setTextDatum(top_left);
+  c.setFont(&fonts::FreeSansBold12pt7b);
+  c.drawString(title, 6, y0 + 4);
+  c.setFont(&fonts::Font2);
+  c.drawString(sub, 7, y0 + 30);
+  c.setTextColor(INK, PAPER);
+}
+
+// The block under the sun arc. No countdowns: the text stays true until the
+// next wake-up, so the screen only refreshes when the situation changes.
 void nextBlock(M5Canvas& c, const PrayerModel& m) {
   const int y0 = 101, h = 48;
   const PrayerStatus& st = m.status;
   const bool h24 = m.settings->use24h;
 
-  if (st.phase == PrayerPhase::Now) {
-    c.fillRect(0, y0, 200, h, INK);
-    c.setTextColor(PAPER, INK);
-    c.setTextDatum(top_left);
-    c.setFont(&fonts::FreeSansBold18pt7b);
-    c.drawString(prayerName(st.current.prayer), 6, y0 + 3);
-    c.setFont(&fonts::Font2);
-    c.drawString("time has started  " + fmtTime(st.current.at, h24), 7, y0 + 31);
-    c.setTextColor(INK, PAPER);
+  if (st.phase == PrayerPhase::Forbidden) {
+    inverseBlock(c, y0, h, "No prayer until " + fmtTime(st.until, h24), forbiddenName(st.forbidden));
     return;
   }
-
-  if (st.phase == PrayerPhase::Soon) {
-    c.fillRect(0, y0, 200, h, INK);
-    c.setTextColor(PAPER, INK);
-    c.setTextDatum(top_left);
-    c.setFont(&fonts::FreeSansBold12pt7b);
-    c.drawString(String(prayerName(st.next.prayer)) + " in " + fmtDuration(st.secondsToNext), 6,
-                 y0 + 4);
-    c.setFont(&fonts::Font2);
-    String sub = st.current.prayer == Sunrise ? String("at ") + fmtTime(st.next.at, h24)
-                                              : String(prayerName(st.current.prayer)) +
-                                                    " time is ending";
-    if (st.next.prayer == Sunrise) sub = "Fajr time is ending";
-    c.drawString(sub, 7, y0 + 30);
-    c.setTextColor(INK, PAPER);
+  if (st.phase == PrayerPhase::EndingSoon) {
+    const bool toSunrise = st.current == Fajr;
+    const String what = toSunrise ? String("Sunrise") : String(prayerName(st.next.prayer));
+    inverseBlock(c, y0, h, what + " at " + fmtTime(st.until, h24), endingText(st));
     return;
   }
 
@@ -157,7 +158,11 @@ void nextBlock(M5Canvas& c, const PrayerModel& m) {
   c.drawString(fmtTime(st.next.at, h24), 197, y0 + 2);
   c.setTextDatum(top_left);
   c.setFont(&fonts::Font2);
-  c.drawString("in " + fmtDuration(st.secondsToNext), 6, y0 + 32);
+  if (st.phase == PrayerPhase::Prayer)
+    c.drawString(String(prayerName(st.current)) + " time now, since " + fmtTime(st.since, h24), 6,
+                 y0 + 32);
+  else
+    c.drawString("No obligatory prayer now", 6, y0 + 32);
 }
 
 void table(M5Canvas& c, const PrayerModel& m) {
@@ -198,7 +203,7 @@ void timetablePage(M5Canvas& c, const PrayerModel& m) {
   c.drawString("Today", 140, 22);
   c.drawString("Tmrw", 196, 22);
   for (int i = 0; i < 6; ++i) {
-    const int y = 44 + i * 25;
+    const int y = 40 + i * 22;
     c.setTextDatum(top_left);
     c.setFont(&fonts::FreeSans9pt7b);
     c.drawString(prayerName(rows[i]), 4, y);
@@ -207,13 +212,22 @@ void timetablePage(M5Canvas& c, const PrayerModel& m) {
     c.drawString(fmtTime(m.today.t[rows[i]], m.settings->use24h), 140, y);
     c.setFont(&fonts::FreeSans9pt7b);
     c.drawString(fmtTime(m.tomorrow.t[rows[i]], m.settings->use24h), 196, y);
-    c.drawFastHLine(4, y + 21, 192, INK);
+    c.drawFastHLine(4, y + 19, 192, INK);
   }
   c.setFont(&fonts::Font0);
   c.setTextDatum(bottom_center);
-  c.drawString(String(methodName(m.settings->method)) + ", Asr " +
-                   (m.settings->asr ? "Hanafi" : "Standard"),
-               100, 199);
+  const ClockSettings& s = *m.settings;
+  const bool h24 = s.use24h;
+  if (s.forbidEnabled) {
+    const time_t r = m.today.t[Sunrise], z = m.today.t[Dhuhr], g = m.today.t[Sunset];
+    auto span = [&](time_t a, time_t b) { return fmtTime(a, h24) + "-" + fmtTime(b, h24); };
+    c.drawString("Avoid " + span(r, r + s.forbidSunriseMin * 60) + "  " +
+                     span(z - s.forbidZenithMin * 60, z),
+                 100, 188);
+    c.drawString("and " + span(g - s.forbidSunsetMin * 60, g), 100, 199);
+  } else {
+    c.drawString(String(methodName(s.method)) + ", Asr " + (s.asr ? "Hanafi" : "Shafi'i"), 100, 199);
+  }
 }
 
 void moonPage(M5Canvas& c, const PrayerModel& m) {
@@ -248,22 +262,20 @@ void infoPage(M5Canvas& c, const PrayerModel& m) {
   snprintf(b, sizeof b, "%.4f, %.4f", s.lat, s.lon);
   c.drawString(b, 4, 42);
   c.drawString(String("TZ ") + s.tz, 4, 58);
-  c.drawString(String(methodName(s.method)) + ", Asr " + (s.asr ? "Hanafi" : "Standard"), 4, 74);
+  c.drawString(String(methodName(s.method)) + ", Asr " + (s.asr ? "Hanafi" : "Shafi'i"), 4, 74);
   snprintf(b, sizeof b, "Hijri adjust %+d", s.hijriAdjust);
   c.drawString(b, 4, 90);
   c.drawString(String("Wi-Fi ") + (s.wifiSsid[0] ? s.wifiSsid : "(not set)"), 4, 106);
-  c.drawString("Synced " + (m.lastSync ? gregorianShort(m.lastSync) + " " +
-                                             fmtTime(m.lastSync, true)
-                                       : String("never")),
-               4, 122);
+  c.drawString("Time synced " + (m.lastSync ? gregorianShort(m.lastSync) : String("never")), 4,
+               122);
   if (m.batteryPct >= 0) {
     snprintf(b, sizeof b, "Battery %d%%%s", m.batteryPct, m.onUsb ? " (USB)" : "");
     c.drawString(b, 4, 138);
   }
   c.drawFastHLine(0, 160, 200, INK);
   c.setTextDatum(top_center);
-  c.drawString("Hold wheel 2 s: setup", 100, 166);
-  c.drawString("Up / down: pages", 100, 182);
+  c.drawString("Press wheel: settings menu", 100, 166);
+  c.drawString("Roll wheel: pages", 100, 182);
 }
 
 }  // namespace
@@ -314,7 +326,7 @@ void drawPrayerPage(M5Canvas& c, const PrayerModel& m, PrayerPage page) {
   c.fillScreen(PAPER);
   c.setTextColor(INK, PAPER);
   if (!m.clockOk) {
-    drawMessage(c, "Clock not set", "Hold the wheel 2 s", "to open setup");
+    drawMessage(c, "Clock not set", "Press the wheel,", "then Set up Wi-Fi");
     return;
   }
   switch (page) {

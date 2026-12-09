@@ -5,6 +5,7 @@
 
 #include "../astro/PrayerTimes.h"
 #include "../core/InkSystem.h"
+#include "PrayerSchedule.h"
 
 namespace cik {
 
@@ -21,12 +22,13 @@ struct ClockSettings {
   int8_t offsetMin[PrayerCount];
   uint8_t buzzer;          // beep when a prayer starts
   uint8_t use24h;
+  uint8_t forbidEnabled;   // show times when prayer is not allowed
+  uint8_t forbidSunriseMin, forbidZenithMin, forbidSunsetMin;
 };
 
 // Things the device remembers between wake-ups (not user settings).
 struct ClockState {
-  time_t lastSync;         // last successful NTP sync (UTC)
-  time_t lastSyncTry;      // last attempt, to back off when Wi-Fi is down
+  time_t lastSync;         // last successful NTP sync (UTC); Wi-Fi is only used on request
   uint32_t frameCrc;       // what the e-paper currently shows
   time_t lastAlert;        // prayer start we already beeped for
   WifiCache wifi;
@@ -34,6 +36,7 @@ struct ClockState {
 
 void defaultSettings(ClockSettings& s);  // Islamabad, Pakistan
 bool loadSettings(ClockSettings& s);     // false = nothing stored yet (defaults used)
+void forgetWifi(ClockSettings& s);
 void saveSettings(const ClockSettings& s);
 void loadState(ClockState& st);
 void saveState(const ClockState& st);
@@ -41,6 +44,9 @@ void eraseAll();
 
 PrayerConfig prayerConfigFrom(const ClockSettings& s);
 Location locationFrom(const ClockSettings& s);
+ForbiddenConfig forbiddenFrom(const ClockSettings& s);
+void applyCity(ClockSettings& s, int cityIndex);
+int findCity(const ClockSettings& s);  // -1 if custom
 const char* methodName(uint8_t m);
 
 // Preset lists used by the setup page.

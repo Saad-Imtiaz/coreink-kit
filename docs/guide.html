@@ -158,18 +158,17 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <thead><tr><th>Control</th><th>While the clock is off</th><th>While it is awake</th></tr></thead>
 <tbody>
 <tr><td class="k">Power button</td><td>Switches it on (on battery)</td><td>Nothing</td></tr>
-<tr><td class="k">Wheel press</td><td>Wakes it (on USB only)</td><td>Back to the main page</td></tr>
-<tr><td class="k">Wheel up</td><td>Nothing</td><td>Previous page</td></tr>
-<tr><td class="k">Wheel down</td><td>Nothing</td><td>Next page</td></tr>
-<tr><td class="k">Wheel hold 2 s</td><td>Nothing</td><td>Opens the settings page</td></tr>
-<tr><td class="k">Top button</td><td>Nothing</td><td>Syncs the clock over Wi-Fi now</td></tr>
+<tr><td class="k">Wheel press</td><td>Wakes it (on USB only)</td><td>Opens the menu. In the menu: change or choose the item</td></tr>
+<tr><td class="k">Wheel up</td><td>Nothing</td><td>Previous page. In the menu: move up, or change a value</td></tr>
+<tr><td class="k">Wheel down</td><td>Nothing</td><td>Next page. In the menu: move down, or change a value</td></tr>
+<tr><td class="k">Top button</td><td>Nothing</td><td>Back to the main page. In the menu: close it</td></tr>
 </tbody>
 </table>
-<p class="muted">After 30 seconds without a press, it puts the main page back on screen and switches off. On USB it can't switch fully off, so it uses ESP32 deep sleep instead. That's why the wheel can wake it there.</p>
+<p class="muted">After 15 seconds without a press, it puts the main page back on screen and switches off. On USB it can't switch fully off, so it uses ESP32 deep sleep instead. That's why the wheel can wake it there.</p>
 <div class="stats">
-<div class="stat"><b>72</b><span>wake-ups on a December day in Islamabad</span></div>
+<div class="stat"><b>18</b><span>wake-ups on a December day in Islamabad</span></div>
 <div class="stat"><b>~2 s</b><span>awake per scheduled wake-up</span></div>
-<div class="stat"><b>1 / day</b><span>Wi-Fi use, for the time sync</span></div>
+<div class="stat"><b>0 / day</b><span>Wi-Fi use: only when you ask for it</span></div>
 </div>
 </div>
 </div>
@@ -185,7 +184,7 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <h2>Every wake-up follows the same path, then the board switches off</h2>
 <p>Something switches the board on: the clock chip's timer, the power button, or a wheel press on USB. It always ends by working out when it should next wake, setting that timer, and switching off. Nothing keeps running in between.</p>
 <div class="scroll">
-<svg class="flow" viewBox="0 0 1080 480" role="img" aria-label="Flowchart of one wake-up: switched on, load settings, read the clock, sync over Wi-Fi once a day, then either a quick scheduled redraw with an optional beep, or interactive mode for button presses, both ending with planning the next wake, saving state and switching off.">
+<svg class="flow" viewBox="0 0 1080 480" role="img" aria-label="Flowchart of one wake-up: switched on, load settings, read the clock (no Wi-Fi), then either a quick scheduled redraw with an optional beep, or interactive mode for button presses, both ending with planning the next wake, saving state and switching off.">
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <g fill="none" stroke="currentColor" stroke-width="1.6">
 <!-- row 1 boxes -->
@@ -222,20 +221,20 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <text x="115" y="55" font-weight="800">Switched on</text><text x="115" y="73">boot, ~0.3 s</text>
 <text x="305" y="55" font-weight="700">Load settings</text><text x="305" y="73">and state from flash</text>
 <text x="495" y="55" font-weight="700">Read the clock</text><text x="495" y="73">from the RTC (UTC)</text>
-<text x="685" y="55" font-weight="700">Wi-Fi time sync</text><text x="685" y="73">if 24 h since the last</text>
+<text x="685" y="55" font-weight="700">Work out times</text><text x="685" y="73">on the board, no Wi-Fi</text>
 <text x="870" y="55" font-weight="700">Clock</text><text x="870" y="70" font-weight="700">set?</text>
-<text x="1015" y="55" font-weight="700">Settings</text><text x="1015" y="73">page</text>
+<text x="1015" y="55" font-weight="700">QR Wi-Fi</text><text x="1015" y="73">setup</text>
 <text x="950" y="50" font-size="12" fill="var(--mute)">no</text>
 <text x="884" y="140" font-size="12" fill="var(--mute)" text-anchor="start">yes</text>
 <text x="870" y="218" font-weight="700">Woken by</text><text x="870" y="234" font-weight="700">the timer?</text>
 <text x="776" y="212" font-size="12" fill="var(--mute)">yes</text>
 <text x="884" y="320" font-size="12" fill="var(--mute)" text-anchor="start">no: a button</text>
-<text x="685" y="218" font-weight="700">Prayer ≤ 45 s away?</text><text x="685" y="236">stay awake for it</text>
+<text x="685" y="218" font-weight="700">Change ≤ 45 s away?</text><text x="685" y="236">light sleep until then</text>
 <text x="495" y="218" font-weight="700">Draw main page</text><text x="495" y="236">in memory</text>
 <text x="305" y="218" font-weight="700">Changed?</text><text x="305" y="236">then refresh e-paper</text>
 <text x="115" y="218" font-weight="700" fill="var(--red)">Prayer started?</text><text x="115" y="236">beep 3 times</text>
-<text x="870" y="395" font-weight="700">Interactive</text><text x="870" y="413">pages and buttons</text>
-<text x="685" y="395" font-weight="700">30 s untouched</text><text x="685" y="413">main page, clean refresh</text>
+<text x="870" y="395" font-weight="700">Interactive</text><text x="870" y="413">pages and menu</text>
+<text x="685" y="395" font-weight="700">15 s untouched</text><text x="685" y="413">main page, clean refresh</text>
 <text x="495" y="395" font-weight="700">Plan next wake</text><text x="495" y="413">see the timeline below</text>
 <text x="305" y="395" font-weight="700">Save state</text><text x="305" y="413">only if changed</text>
 <text x="115" y="395" font-weight="800">Switch off</text><text x="115" y="413">battery: fully off</text>
@@ -250,18 +249,17 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 
 <section class="band" id="day">
 <div class="wrap">
-<h2>It wakes when the screen would be wrong, plus around each prayer</h2>
-<p>The next wake time is the earliest of these:</p>
+<h2>It wakes only when the screen has something new to say</h2>
+<p>The day is cut into segments, and each segment has one fixed screen. The board wakes only at the start of a segment:</p>
 <ul>
-<li>the next half hour on the clock, every 10 minutes within an hour of a prayer, or every hour overnight</li>
-<li>15 and 5 minutes before the next prayer or sunrise</li>
-<li>the exact moment it starts</li>
-<li>10 minutes later, to clear "time has started"</li>
-<li>midnight, for the new date</li>
+<li>when a prayer starts (it beeps)</li>
+<li>10 minutes before a prayer's time ends ("Fajr ends at sunrise", "Asr at 15:21")</li>
+<li>when a time without prayer starts and ends: <b>sunrise</b> to +15 min, <b>zawal</b> 10 min before Dhuhr, <b>sunset</b> 15 min before Maghrib (they can be turned off in the menu)</li>
+<li>midnight, for the new date, and at least every 4 hours as a safety net</li>
 </ul>
-<p>This is the real schedule, worked out by the clock's own code for Islamabad on 9 December 2026.</p>
-<div class="fig"><svg id="tl" role="img" aria-label="Timeline of 72 wake-ups across the day, hourly at night, every 30 minutes by day, clustered before each prayer."></svg></div>
-<p class="muted"><span class="red">Red</span>: the moment a prayer starts (it beeps). Black: in the 15 minutes before a prayer or sunrise. Grey: routine updates. Each wake takes about 2 seconds.</p>
+<p>There's no countdown on the screen. A countdown would need a wake-up every minute, so the screen shows "Asr at 15:21" instead. This is the real schedule, worked out by the clock's own code for Islamabad on 9 December 2026.</p>
+<div class="fig"><svg id="tl" role="img" aria-label="Timeline of 18 wake-ups across the day: one at each prayer start, one 10 minutes before each prayer time ends, the starts and ends of the three times without prayer, plus midnight and two safety wakes."></svg></div>
+<p class="muted"><span class="red">Red</span>: the moment a prayer starts (it beeps). Black: "ending soon", or a time without prayer starting. Grey: date change, end of a time without prayer, and safety wakes. Pink bands: times without prayer. Each wake takes about 2 seconds.</p>
 </div>
 </section>
 
@@ -269,7 +267,7 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <div class="wrap">
 <h2>Four pages, cycled with the wheel</h2>
 <div class="screen">
-<svg class="epd" viewBox="0 0 200 200" role="img" aria-label="The main page at 16:05: Hijri and Gregorian date, sun arc from sunrise to sunset with the sun past Asr, moon in the middle, next prayer Maghrib at 16:59 in 54 minutes, and the six-cell timetable with Maghrib highlighted.">
+<svg class="epd" viewBox="0 0 200 200" role="img" aria-label="The main page at 16:05: Hijri and Gregorian date, sun arc from sunrise to sunset with the sun past Asr, moon in the middle, next prayer Maghrib at 16:59, Asr time running since 15:21, and the six-cell timetable with Maghrib highlighted.">
 <g font-family="Archivo,sans-serif" fill="#111">
 <text x="3" y="12" font-size="11">28 Jumada II 1448</text><text x="197" y="12" font-size="11" text-anchor="end">Wed 9 Dec</text>
 <line x1="0" y1="17" x2="200" y2="17" stroke="#111"/>
@@ -283,7 +281,7 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <text x="6" y="109" font-size="7">NEXT</text>
 <text x="5" y="128" font-size="17" font-weight="800">Maghrib</text>
 <text x="197" y="130" font-size="26" font-weight="800" text-anchor="end">16:59</text>
-<text x="6" y="145" font-size="11">in 54 min</text>
+<text x="6" y="145" font-size="11">Asr time now, since 15:21</text>
 <line x1="0" y1="150" x2="200" y2="150" stroke="#111"/>
 <g font-size="6.5" text-anchor="middle"><text x="33" y="159">FAJR</text><text x="99" y="159">SUNRISE</text><text x="165" y="159">DHUHR</text><text x="33" y="183">ASR</text><text x="165" y="183">ISHA</text></g>
 <g font-size="11" font-weight="800" text-anchor="middle"><text x="33" y="172">05:31</text><text x="99" y="172">07:00</text><text x="165" y="172">12:00</text><text x="33" y="196">15:21</text><text x="165" y="196">18:28</text></g>
@@ -302,46 +300,48 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <li><span class="dot">A</span><span><b>Dates.</b> The Hijri date on the left changes at Maghrib, because the Islamic day starts at sunset. The Gregorian date is on the right.</span></li>
 <li><span class="dot">B</span><span><b>Sun path.</b> A half-ellipse from sunrise to sunset. The solid part is the path already travelled, and the dot is the sun now. Small marks show Dhuhr and Asr. Sunrise and sunset times sit under the horizon, with the city between them.</span></li>
 <li><span class="dot">C</span><span><b>Moon.</b> Drawn in its real phase. It's bigger at night, when the sun isn't on the arc.</span></li>
-<li><span class="dot">D</span><span><b>Next.</b> The next prayer, its time and a countdown. In the last 15 minutes this block turns black ("Maghrib in 12 min, Asr time is ending"). For 10 minutes after a prayer starts it says "Maghrib: time has started".</span></li>
+<li><span class="dot">D</span><span><b>Next.</b> The next prayer and its time, with the current prayer under it ("Asr time now, since 15:21"). In the last 10 minutes of a prayer's time this block turns black ("Asr at 15:21, Dhuhr time is ending"). During a time without prayer it is black too: "No prayer until 12:00, zawal, sun at its height".</span></li>
 <li><span class="dot">E</span><span><b>Today's six times.</b> The next one is highlighted.</span></li>
 </ol>
 </div>
 
 <div class="pages">
 <div class="page"><span class="n">Page 1 · main</span><h3>Now and next</h3><p>The screen above. It's always the page left on screen when the clock goes to sleep.</p></div>
-<div class="page"><span class="n">Page 2</span><h3>Timetable</h3><p>Today's and tomorrow's six times side by side, plus the method and Asr setting.</p></div>
+<div class="page"><span class="n">Page 2</span><h3>Timetable</h3><p>Today's and tomorrow's six times side by side. The footer lists today's times without prayer, for example "Avoid 07:00-07:15 11:50-12:00".</p></div>
 <div class="page"><span class="n">Page 3</span><h3>Moon</h3><p>A large moon disc with % lit, phase name, age in days, the full Hijri date, and the next full and new moon.</p></div>
-<div class="page"><span class="n">Page 4</span><h3>Info</h3><p>City, coordinates, time zone, method, Hijri adjustment, Wi-Fi network, last time sync and battery level.</p></div>
+<div class="page"><span class="n">Page 4</span><h3>Info</h3><p>City, coordinates, time zone, method, Hijri adjustment, Wi-Fi network, last time sync, battery level, and a reminder of what the wheel does.</p></div>
 </div>
-<p class="muted" style="margin-top:12px">Roll the wheel down to go 1 → 2 → 3 → 4 → 1, and up to go back. Press the wheel to jump to page 1. Page flips use the fast refresh; the final screen before sleep gets a clean full refresh.</p>
+<p class="muted" style="margin-top:12px">Roll the wheel down to go 1 → 2 → 3 → 4 → 1, and up to go back. The top button jumps to page 1, and a wheel press opens the menu. Page flips use the fast refresh; the final screen before sleep gets a clean full refresh.</p>
 </div>
 </section>
 
 <section class="band" id="settings">
 <div class="wrap">
-<h2>Settings open from the clock and are filled in on your phone</h2>
-<p>Hold the wheel for 2 seconds. The clock tries your home Wi-Fi first. If it can't connect (on the very first setup, or with a wrong password), it opens its own hotspot instead.</p>
+<h2>Wi-Fi by QR code, everything else on the clock's own menu</h2>
 <div class="paths">
 <div class="path">
-<h3>Normal: over your home Wi-Fi</h3>
+<h3>First setup: scan a QR code</h3>
 <ol>
-<li>The screen shows a QR code, the address (for example <code>http://192.168.1.42</code>, or <code>prayerclock.local</code>) and a 4-digit <b>PIN</b>.</li>
-<li>Open it on any phone or laptop on the same network.</li>
-<li>Change what you like, type the PIN and press Save. The PIN stops anyone else on the network from changing it.</li>
-<li>While it's connected, the clock also syncs its time from the internet.</li>
+<li>Install Espressif's free <b>ESP SoftAP Provisioning</b> app (Android or iPhone).</li>
+<li>On first start, or with <b>Set up Wi-Fi</b> in the menu, the screen shows a QR code and a name like <code>PROV_INK_744B</code>.</li>
+<li>Scan the QR code in the app. It joins the clock, which lists the networks it can see. Pick yours and type the password.</li>
+<li>The clock connects, sets its time from the internet, saves the network and switches Wi-Fi off again.</li>
 </ol>
+<p class="muted">The QR code holds a new random 8-digit code each time, so only someone who can see the screen can set it up. A wheel press cancels, and it gives up after 5 minutes.</p>
 </div>
 <div class="path alt">
-<h3>First setup: the clock's own hotspot</h3>
+<h3>The menu: press the wheel</h3>
 <ol>
-<li>The screen shows a QR code for the Wi-Fi network <code>PrayerClock-Setup</code>, with a new random 8-digit password each time.</li>
-<li>Scan it to join, then open <code>192.168.4.1</code> (most phones open it automatically).</li>
-<li>Enter your home Wi-Fi along with the other settings, then press Save.</li>
-<li>Its clock is set from your phone's time.</li>
+<li><b>Asr:</b> Shafi'i (standard) or Hanafi</li>
+<li><b>Method</b>, <b>City</b> (27 presets), <b>Hijri date</b> −2 to +2 days</li>
+<li><b>Forbidden times</b> on/off, <b>Prayer beep</b>, <b>24-hour clock</b></li>
+<li><b>Sync time now</b>, <b>Set up Wi-Fi</b>, <b>Phone settings</b></li>
+<li><b>Forget Wi-Fi</b>, <b>Reset all</b> (each asks to confirm), <b>Back</b></li>
 </ol>
+<p class="muted">Roll the wheel to move, press to change. The top button, or 20 s untouched, closes it. Flash is written only if something changed.</p>
 </div>
 </div>
-<p class="muted">Either way, a wheel press cancels. If no one opens the page within 5 minutes, it closes and the clock goes back to sleep. Saving restarts the clock with the new settings.</p>
+<p><b>Phone settings</b> covers the things that are too long to enter with a wheel: your own coordinates, time zone and per-prayer minute offsets. It joins your saved Wi-Fi and shows a QR code, the address and a 4-digit PIN. If no Wi-Fi is saved, it opens its own hotspot, <code>PrayerClock-Setup</code>.</p>
 
 <h3>Everything on the settings page</h3>
 <table class="stack">
@@ -357,7 +357,8 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <tr><td class="k">Minute offsets</td><td>0 each</td><td>Per prayer, −30 to +30, to match a mosque timetable.</td></tr>
 <tr><td class="k">Beep at prayer time</td><td>On</td><td>Three short beeps when each prayer starts.</td></tr>
 <tr><td class="k">24-hour clock</td><td>On</td><td>Off shows 3:21 instead of 15:21.</td></tr>
-<tr><td class="k">Wi-Fi network and password</td><td>None</td><td>Optional. Used once a day for the time sync and for opening settings. The password is never shown back on the page.</td></tr>
+<tr><td class="k">Times without prayer</td><td>On: 15 / 10 / 15 min</td><td>After sunrise, before Dhuhr (zawal), before sunset. On or off in the menu.</td></tr>
+<tr><td class="k">Wi-Fi network and password</td><td>None</td><td>Set by QR code. Used only for Sync time now, Set up Wi-Fi and Phone settings. The password is never shown back on the page.</td></tr>
 </tbody>
 </table>
 <p class="muted">Northern summers, where Fajr and Isha angles never happen, are handled by an angle-based rule. That rule is fixed in the code and isn't on the page.</p>
@@ -385,10 +386,10 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <g font-size="13" fill="currentColor" text-anchor="middle">
 <text x="420" y="42" font-weight="800">examples/PrayerClock/PrayerClock.ino</text><text x="420" y="61">wakes, decides scheduled or interactive, handles buttons and serial commands, sleeps</text>
 <text x="115" y="130" font-weight="700">ClockSettings</text><text x="115" y="148">settings, presets, flash</text>
-<text x="318" y="130" font-weight="700">SetupPortal</text><text x="318" y="148">Wi-Fi + PIN, or hotspot</text>
+<text x="318" y="130" font-weight="700">PrayerMenu · SetupPortal</text><text x="318" y="148">wheel menu, phone page</text>
 <text x="521" y="130" font-weight="700">PrayerUI</text><text x="521" y="148">four pages, sun arc, moon</text>
 <text x="725" y="130" font-weight="700">PrayerSchedule</text><text x="725" y="148">next prayer, next wake</text>
-<text x="420" y="218" font-weight="700">core/InkSystem</text><text x="420" y="237">wake reason · timer sleep · UTC clock and RTC · Wi-Fi time sync · frame check and refresh · buzzer</text>
+<text x="420" y="218" font-weight="700">core/InkSystem</text><text x="420" y="237">wake reason · timer sleep · UTC clock and RTC · QR Wi-Fi setup · time sync · frame check · buzzer</text>
 <text x="217" y="306" font-weight="700">astro/PrayerTimes</text><text x="217" y="325">7 methods, Asr, high latitudes</text>
 <text x="622" y="306" font-weight="700">astro/Lunar</text><text x="622" y="325">Hijri date, moon phase, new and full moon</text>
 <text x="960" y="160" font-weight="700">M5Unified</text><text x="960" y="180">M5GFX</text><text x="960" y="200">ESP32 Arduino core</text><text x="960" y="220" fill="var(--mute)">WiFi, WebServer, NVS</text>
@@ -401,9 +402,10 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <tbody>
 <tr><td class="k">src/CoreInkKit.h</td><td>The one include for sketches. On the PC it pulls in only the maths.</td></tr>
 <tr><td class="k">src/astro/</td><td>Prayer times by angle and shadow length, the tabular Hijri calendar, and moon longitude and phase (a shortened Meeus series).</td></tr>
-<tr><td class="k">src/prayer/PrayerSchedule</td><td>Which prayer is current and which is next, and the "soon" and "now" phases. Picks the next wake time and adjusts for the clock chip's minute rounding.</td></tr>
+<tr><td class="k">src/prayer/PrayerSchedule</td><td>Cuts the day into segments (prayer, ending soon, time without prayer, no prayer due), says which one "now" is in, and picks the next wake at the next segment start. Adjusts for the clock chip's minute rounding.</td></tr>
+<tr><td class="k">src/core/InkProvision</td><td>QR code Wi-Fi setup with Espressif's provisioning (SoftAP, security 1). It calls the ESP-IDF manager directly, because the Arduino wrapper also pulls in Bluetooth, which doesn't fit.</td></tr>
 <tr><td class="k">src/core/InkSystem</td><td>Everything specific to the Core Ink, shared by the future door-sign, ticker and Bluetooth examples.</td></tr>
-<tr><td class="k">src/prayer/ClockSettings, SetupPortal, PrayerUI</td><td>The prayer clock's settings, settings page and screens.</td></tr>
+<tr><td class="k">src/prayer/ClockSettings, PrayerMenu, SetupPortal, PrayerUI</td><td>The prayer clock's settings, wheel menu, phone settings page and screens.</td></tr>
 <tr><td class="k">examples/PrayerClock</td><td>The sketch you open in the Arduino IDE. Board <b>M5CoreInk</b>, partition scheme <b>Minimal SPIFFS</b>.</td></tr>
 <tr><td class="k">test/host/</td><td>Checks against published times, plus the simulated day. Run with <code>make test</code>.</td></tr>
 </tbody>
@@ -420,8 +422,8 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <table>
 <thead><tr><th>Record</th><th>Contents</th><th>Written</th></tr></thead>
 <tbody>
-<tr><td class="k">cfg</td><td>All settings from the page</td><td>On Save</td></tr>
-<tr><td class="k">state</td><td>Last time sync and last attempt, a fingerprint of what's on screen, the last prayer it beeped for, and the Wi-Fi channel for a faster reconnect</td><td>At sleep, only if changed</td></tr>
+<tr><td class="k">cfg</td><td>All settings and the Wi-Fi network</td><td>Only when the menu or page changes something</td></tr>
+<tr><td class="k">state</td><td>Last time sync, a fingerprint of what's on screen, the last prayer it beeped for, and the Wi-Fi channel for a faster reconnect</td><td>At sleep, only if changed</td></tr>
 </tbody>
 </table>
 <p class="muted">Because of the screen fingerprint, it skips the 1–2 s refresh, with its flicker, when the picture is the same. The beep record stops it beeping twice for one prayer.</p>
@@ -431,7 +433,8 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <tr><td class="k"><code>time 1796812927</code></td><td>Set the clock (Unix time, from <code>date +%s</code>)</td></tr>
 <tr><td class="k"><code>page 0</code> to <code>page 3</code></td><td>Show a page</td></tr>
 <tr><td class="k"><code>times</code></td><td>Print today's times, Hijri date and moon</td></tr>
-<tr><td class="k"><code>setup</code></td><td>Open the settings page</td></tr>
+<tr><td class="k"><code>menu</code></td><td>Open the menu</td></tr>
+<tr><td class="k"><code>wifi</code></td><td>Start QR Wi-Fi setup</td></tr>
 <tr><td class="k"><code>sleep</code></td><td>Switch off now</td></tr>
 </tbody>
 </table>
@@ -441,13 +444,15 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <table>
 <thead><tr><th>Activity</th><th style="text-align:right">Per day</th></tr></thead>
 <tbody>
-<tr><td>72 wakes × ~2 s × ~50 mA</td><td style="text-align:right;white-space:nowrap">≈ 2.0 mAh</td></tr>
-<tr><td>One Wi-Fi sync, ~5 s × ~130 mA</td><td style="text-align:right;white-space:nowrap">≈ 0.2 mAh</td></tr>
-<tr><td>Each button wake, 30 s × ~40 mA</td><td style="text-align:right;white-space:nowrap">≈ 0.3 mAh</td></tr>
-<tr><td>Switched off</td><td style="text-align:right;white-space:nowrap">a few µA</td></tr>
+<tr><td>~15 wakes that redraw × ~2.5 s × ~40 mA</td><td style="text-align:right;white-space:nowrap">≈ 0.42 mAh</td></tr>
+<tr><td>~3 wakes with nothing to redraw</td><td style="text-align:right;white-space:nowrap">≈ 0.1 mAh</td></tr>
+<tr><td>Switched off, 5–20 µA</td><td style="text-align:right;white-space:nowrap">≈ 0.1–0.5 mAh</td></tr>
+<tr><td>Each look with the wheel, 15 s × ~40 mA</td><td style="text-align:right;white-space:nowrap">≈ 0.17 mAh</td></tr>
+<tr><td>Wi-Fi: QR setup once (~1 mAh), a sync from the menu</td><td style="text-align:right;white-space:nowrap">≈ 0.2 mAh</td></tr>
 </tbody>
 </table>
-<p>That works out to roughly <b>2–3 mAh a day</b>, so on paper the 390 mAh battery would last a few months. Real life will be shorter (battery self-discharge, colder rooms). The next step is to measure it with a USB power meter before quoting any number.</p>
+<p>That works out to roughly <b>0.8–1.3 mAh a day</b>. On paper the 390 mAh battery lasts 250–400 days. Realistically, expect <b>6–12 months</b>, because a LiPo also loses charge on its own. The off current is the big unknown, so measure it with a USB power meter before quoting a number.</p>
+<p class="muted">Why not download a month of times? They're worked out on the board in under a millisecond from the date and the coordinates, so there's nothing to download. The clock chip drifts only seconds a day, so a sync every few months is enough.</p>
 <h3>Things to know</h3>
 <ul>
 <li>Plugged into USB, it never switches fully off. Test battery behaviour unplugged.</li>
@@ -466,12 +471,13 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 <thead><tr><th>Part</th><th>Status</th><th>How</th></tr></thead>
 <tbody>
 <tr><td class="k">Prayer, sun, Hijri and moon maths</td><td class="ok">Passes</td><td>Against published times for Amsterdam and Makkah, 1 Ramadan 1447, and January 2026 moon phases</td></tr>
-<tr><td class="k">Wake schedule</td><td class="ok">Passes</td><td>A simulated day in Islamabad: 72 wakes, all 5 prayer alerts</td></tr>
+<tr><td class="k">Wake schedule</td><td class="ok">Passes</td><td>A simulated day in Islamabad: 18 wakes, all 5 prayer starts, every ending-soon and forbidden window</td></tr>
 <tr><td class="k">Scheduled wakes on the board</td><td class="ok">Works</td><td>On USB: woke on time at 15:16:35 and 15:21:06, and detected as timer wakes</td></tr>
 <tr><td class="k">Prayer alert</td><td class="ok">Works</td><td>Clock set 40 s before Maghrib: woke at 16:59:26 and logged the alert</td></tr>
-<tr><td class="k">Hotspot settings page</td><td class="ok">Starts</td><td>The hotspot comes up with a random password. The form hasn't been used from a phone yet.</td></tr>
+<tr><td class="k">QR Wi-Fi setup</td><td class="ok">Starts</td><td>The provisioning network <code>PROV_INK_744B</code> is visible from the laptop. Not yet completed from a phone.</td></tr>
+<tr><td class="k">Zawal wake</td><td class="ok">Works</td><td>Clock set to 11:55: it planned its next wake for 12:00:02, the start of Dhuhr</td></tr>
 <tr><td class="k">Screen layout</td><td class="todo">Not checked</td><td>Needs a photo of the real screen</td></tr>
-<tr><td class="k">Home Wi-Fi settings and PIN, daily sync</td><td class="todo">Not checked</td><td>Needs your Wi-Fi entered once</td></tr>
+<tr><td class="k">Wheel menu, phone settings page with PIN</td><td class="todo">Not checked</td><td>Needs a person at the wheel, and a phone</td></tr>
 <tr><td class="k">Battery: full power-off and RTC wake</td><td class="todo">Not checked</td><td>Needs it unplugged</td></tr>
 <tr><td class="k">Hearing the beep</td><td class="todo">Not checked</td><td>The log shows the alert fired; it needs a person nearby to hear it</td></tr>
 </tbody>
@@ -481,9 +487,10 @@ code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;ove
 
 <script>
 {
-const P=[19902,25229,43202,55295,61166,61166,66493];
+const P=[19860,25200,43200,55260,61140,61140,66480];
 const N=["Fajr","Sunrise","Dhuhr","Asr","Sunset","Maghrib","Isha"];
-const W=[[60,0],[3600,0],[7200,0],[10800,0],[14400,0],[18000,0],[18600,0],[19002,1],[19200,1],[19602,1],[19902,2],[20502,0],[21600,0],[23400,0],[24000,0],[24329,1],[24600,1],[24929,1],[25229,0],[27000,0],[28800,0],[30600,0],[32400,0],[34200,0],[36000,0],[37800,0],[39600,0],[41400,0],[42000,0],[42302,1],[42600,1],[42902,1],[43202,2],[43802,0],[45000,0],[46800,0],[48600,0],[50400,0],[52200,0],[52800,0],[53400,0],[54000,0],[54395,1],[54600,1],[54995,1],[55295,2],[55895,0],[57600,0],[58200,0],[58800,0],[59400,0],[60000,0],[60266,1],[60600,1],[60866,1],[61166,2],[61766,0],[63000,0],[63600,0],[64200,0],[64800,0],[65400,0],[65593,1],[66000,1],[66193,1],[66493,2],[67093,0],[68400,0],[72000,0],[75600,0],[79200,0],[82800,0]];
+const W=[[0,0],[14400,0],[19260,1],[19860,2],[24600,1],[25200,1],[26100,0],[40500,0],[42600,1],[43200,2],[54660,1],[55260,2],[59640,1],[60240,1],[61140,2],[65880,1],[66480,2],[80880,0]];
+const F=[[25200,26100],[42600,43200],[60240,61140]];
 const s=document.getElementById('tl');
 const hm=t=>String(Math.floor(t/3600)).padStart(2,'0')+':'+String(Math.floor(t%3600/60)).padStart(2,'0');
 const draw=()=>{
@@ -492,6 +499,7 @@ const draw=()=>{
   const narrow=w<560;
   let o='';
   for(let hr=0;hr<=24;hr+=narrow?6:3){const X=x(hr*3600);o+=`<line x1="${X}" y1="${top-4}" x2="${X}" y2="${base}" stroke="var(--line)"/><text x="${X}" y="${base+20}" font-size="13" text-anchor="${hr==0?'start':hr==24?'end':'middle'}" fill="var(--mute)">${String(hr).padStart(2,'0')}:00</text>`;}
+  for(const [a,b] of F){o+=`<rect x="${x(a)}" y="${top-4}" width="${x(b)-x(a)}" height="${base-top+4}" fill="var(--red)" opacity=".15"/>`;}
   o+=`<line x1="${L}" y1="${base}" x2="${w-R}" y2="${base}" stroke="var(--ink)" stroke-width="1.5"/>`;
   for(const [t,ph] of W){const X=x(t);const c=ph==2?'var(--red)':ph==1?'var(--ink)':'var(--mute)';const y1=ph==2?top:ph==1?top+22:top+44;o+=`<line x1="${X}" y1="${y1}" x2="${X}" y2="${base}" stroke="${c}" stroke-width="${ph==2?3:2}"/>`;}
   const shown=[[0,40],[1,20],[2,40],[3,20],[5,40],[6,20]];

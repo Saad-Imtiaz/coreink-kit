@@ -47,13 +47,17 @@ expensive part, and the refresh comes next.
   Write only when something changed, to limit flash wear.
 
 ### Wi-Fi rules
-- Credentials, BSSID and channel cached in NVS, plus an optional static IP: connects in
-  about 300 ms instead of 2–3 s.
-- NTP sync at most once a day (the BM8563 drifts by seconds per day, not minutes).
-- Hard timeout (for example 8 s). On failure, show cached data with a small "offline" mark
-  and retry later with back-off. Never stay awake waiting.
-- Use TLS sparingly. It costs RAM (no PSRAM on this board) and about 1 s of handshake. Prefer
-  one small endpoint you control (see Notification Ticker).
+- **Wi-Fi is off in normal use.** Prayer times, Hijri date and moon are computed on the
+  device, so there's nothing to download (not even a monthly table). The BM8563 RTC
+  keeps the time; it drifts a few seconds a day, so a sync every few months is enough.
+- Wi-Fi is used only for: first setup, "Set up Wi-Fi", "Sync time now" and "Phone settings"
+  in the menu. Each of these has a hard timeout and turns the radio off afterwards.
+- Setup uses **Espressif provisioning** (SoftAP scheme, security 1 with an 8-digit
+  proof-of-possession code). The screen shows a QR code; scan it with Espressif's
+  "ESP SoftAP Provisioning" app, pick your network, done. The IDF manager is called
+  directly (not the Arduino `WiFiProv` wrapper), because the wrapper also links the BLE
+  stack and that overflows IRAM.
+- Credentials, BSSID and channel are cached in NVS for a fast reconnect.
 
 ### Display rules
 - 200x200 at 1 bit is 5 KB, so render everything into an off-screen `M5Canvas`, then push it once.
@@ -67,9 +71,10 @@ expensive part, and the refresh comes next.
   bitmaps (`tools/glyphs.py` with a font such as Amiri) and stored in flash.
 
 ### Configuration
-Nothing is hard-coded. First boot (or holding the top button at power-on) opens a
-setup portal (Wi-Fi AP + captive web page) to set Wi-Fi, location, time zone (POSIX
-TZ string, which handles DST), and app options. Everything is stored in NVS.
+Everything is stored in NVS (namespace `cik-prayer`). Most settings are on the device
+menu (press the wheel): Asr Shafi'i/Hanafi, method, city, Hijri ±days, forbidden times,
+beep, 24 h, sync, Wi-Fi setup, forget Wi-Fi, reset all. "Phone settings" opens a web
+page for custom coordinates, time zone and per-prayer offsets.
 
 ## 2. Library layers
 
@@ -110,14 +115,22 @@ an app is typically 100–200 lines.
 - **Moon**: illumination, waxing/waning, age, next new and full moon. Next step: crescent
   visibility on the 29th evening (Yallop/Odeh criterion). It needs the moon's altitude
   and topocentric position at sunset, which builds on the same code.
-- **Wake schedule** (this is where the battery is saved):
-  `nextWake = min(next :00/:30 tick, nextPrayer − 15 min, nextPrayer − 5 min, nextPrayer, Maghrib)`
-  - Normally it wakes every 30 min, which is enough for an e-paper clock showing "Asr in 1 h 40 min".
-  - At −15 and −5 min it shows "Asr in 15 min", "Dhuhr has ended".
-  - At 0 it shows "Asr — now" and plays a short buzzer pattern. The buzzer can't play an
-    azan; real audio would need an I2S amp + speaker on the HAT header and much more power.
-  - About 55 wake-ups a day at about 1.5 s each, which is roughly 1–2 mAh a day. On paper
-    that's months on 390 mAh; measure it before quoting a figure.
+- **Wake schedule** (this is where the battery is saved). The day is cut into segments,
+  and the board wakes only when the screen content changes:
+  Isha (from yesterday) → 10 min "ending soon" → Fajr → **forbidden** at sunrise (+15 min)
+  → no prayer → **forbidden** zawal (Dhuhr −10 min) → Dhuhr → ending soon → Asr → ending
+  soon → **forbidden** sunset (−15 min) → Maghrib → ending soon → Isha, plus local midnight
+  (date change) and at most 4 h between wakes. That's about **18 wakes a day** (Islamabad,
+  December), about 15 of which refresh the screen. A buzzer beep plays when a prayer starts.
+  - There are no countdowns on the screen, because a countdown would need a wake every minute.
+    It shows "Asr at 15:21" instead.
+  - The BM8563 timer counts seconds up to 255 s, then whole minutes, so long sleeps are cut
+    short by up to a minute (`rtcSleepSeconds`). A wait of 45 s or less is done in light sleep.
+- **Battery estimate** (to be measured): about 15 refreshes × 2.5 s × 40 mA ≈ 0.42 mAh,
+  plus non-refresh boots ≈ 0.1 mAh, plus off current (5–20 µA) ≈ 0.1–0.5 mAh, so about
+  **0.8–1.3 mAh a day**. On 390 mAh that's 250–400 days in theory, and **6–12 months**
+  realistically (LiPo self-discharge). Each time you look at it with the wheel costs about 0.17 mAh, and a
+  Wi-Fi sync about 0.2 mAh.
 - **UI (200x200)**:
   ```
   ┌──────────────────────────────┐
@@ -128,7 +141,7 @@ an app is typically 100–200 lines.
   │ ─────────horizon──────────   │  prayer ticks along the arc
   │     ◐  moon, 42%, 6d         │  moon disc drawn as a phase, below the horizon
   │  NEXT  Asr  14:12            │
-  │        in 1 h 40 min         │  big countdown
+  │  Dhuhr time now, since 12:00 │  status line (no countdown)
   │ F 06:41 D 12:28 M 16:31 I 18:│  compact full-day table
   └──────────────────────────────┘
   ```

@@ -9,8 +9,10 @@
 #if defined(ARDUINO)
 // Core Ink hardware: power/RTC wake, clock, Wi-Fi time sync, e-paper.
 #include "core/InkSystem.h"
+#include "core/InkProvision.h"
 // Prayer clock building blocks.
 #include "prayer/ClockSettings.h"
+#include "prayer/PrayerMenu.h"
 #include "prayer/PrayerUI.h"
 #include "prayer/SetupPortal.h"
 #endif
