@@ -1,12 +1,14 @@
 BUILD := build
 CXXFLAGS := -std=c++17 -Wall -Wextra -O2
+PURE_SRC := src/astro/PrayerTimes.cpp src/astro/Lunar.cpp src/prayer/PrayerSchedule.cpp
 
-test: $(BUILD)/astro_check
+test: $(BUILD)/astro_check $(BUILD)/schedule_check
 	./$(BUILD)/astro_check
+	./$(BUILD)/schedule_check
 
-$(BUILD)/astro_check: test/host/astro_check.cpp src/astro/*.cpp src/astro/*.h
+$(BUILD)/%: test/host/%.cpp $(PURE_SRC) $(wildcard src/astro/*.h src/prayer/*.h)
 	@mkdir -p $(BUILD)
-	$(CXX) $(CXXFLAGS) test/host/astro_check.cpp src/astro/*.cpp -o $@
+	$(CXX) $(CXXFLAGS) $< $(PURE_SRC) -o $@
 
 clean:
 	rm -rf $(BUILD)
