@@ -158,12 +158,14 @@ an app is typically 100–200 lines.
   render → off. Not "always connected".
 
 ## 4. Tooling
-- **PlatformIO** for development (pinned platform and library versions, one env per
-  example), while keeping the standard Arduino library layout so the same library
-  installs in the Arduino IDE.
+- **Arduino IDE 2** only. Standard Arduino library layout: the repo folder goes in
+  (or is linked into) `~/Arduino/libraries/CoreInkKit`, and every example appears under
+  File > Examples > CoreInkKit. Board: *M5CoreInk* from the M5Stack board package.
+  Libraries: M5Unified and M5GFX from the Library Manager.
 - `make test` builds and runs `test/host` with g++: astro maths now, scheduler
   logic next. No board needed.
-- CI later: GitHub Actions running the host tests + `pio ci` for every example.
+- CI later: GitHub Actions running the host tests + `arduino-cli compile` for every example
+  (the same build engine the IDE uses).
 
 ## 5. Build order
 1. ~~astro: prayer times, Hijri, moon~~ (done, host-tested)

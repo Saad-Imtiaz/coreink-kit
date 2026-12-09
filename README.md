@@ -22,8 +22,12 @@ powers off again. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - [ ] examples
 
 ## Build
-```bash
-make test                         # host tests, no board needed
-pio run -e prayerclock -t upload  # once examples land
-```
+Arduino IDE 2:
+1. Board package: add `https://static-cdn.m5stack.com/resource/arduino/package_m5stack_index.json`
+   under File > Preferences > Additional boards manager URLs, then install **M5Stack** in the Boards Manager.
+2. Libraries: install **M5Unified** and **M5GFX** from the Library Manager.
+3. Put this folder in `~/Arduino/libraries/CoreInkKit` (a symlink works).
+4. Board: **M5CoreInk**, Port: `/dev/ttyACM1`, then open File > Examples > CoreInkKit.
+
+Host tests for the maths (no board needed): `make test`
 Linux: your user must be in the `dialout` group to flash the board.
