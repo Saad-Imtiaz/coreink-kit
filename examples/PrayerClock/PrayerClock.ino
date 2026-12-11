@@ -239,6 +239,7 @@ static bool textOk(const char* what, long a, long b) {
 // that had to be trimmed or crosses the screen edge. Settings are restored after.
 static void uiTest() {
   const ClockSettings saved = settings;
+  setTextChecks(true);
   uint32_t cases = 0, fails = 0, shrunk = 0;
   auto check = [&](const char* what, long a, long b) {
     ++cases;
@@ -284,6 +285,7 @@ static void uiTest() {
                 static_cast<unsigned long>(cases), static_cast<unsigned long>(fails),
                 static_cast<unsigned long>(shrunk));
   state.frameCrc = 0;
+  setTextChecks(false);
 }
 
 // Serial commands (115200 baud) while awake, handy from a PC:
@@ -329,16 +331,20 @@ static int serialCommand() {
       const bool keep = settings.use24h;
       settings.use24h = h != 12;
       resetTextReport();
+      setTextChecks(true);
       renderAt(static_cast<time_t>(t), constrain(page, 0, static_cast<int>(PrayerPage::Count) - 1));
       settings.use24h = keep;
       textOk("shot", page, h);
+      setTextChecks(false);
       dumpCanvas();
     } else if (cmd.startsWith("menushot ")) {
       int item = 0, mode = 0;
       sscanf(cmd.c_str() + 9, "%d %d", &item, &mode);
       resetTextReport();
+      setTextChecks(true);
       drawMenuPreview(canvas, settings, item, mode == 1, mode == 2);
       textOk("menushot", item, mode);
+      setTextChecks(false);
       dumpCanvas();
     } else if (cmd == "uitest") {
       uiTest();

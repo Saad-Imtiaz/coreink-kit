@@ -4,6 +4,7 @@ namespace cik {
 namespace {
 
 TextReport gReport;
+bool gChecks = false;
 
 // Horizontal space available at x for the canvas's datum, inside the canvas.
 int roomAt(M5Canvas& c, int x, int maxW) {
@@ -86,6 +87,7 @@ void stringRows(M5Canvas& c, const String& str, int& top, int& bottom) {
 // The font's worst case (tall capitals, descenders) is checked first; only if that
 // would cross an edge is the string itself measured.
 bool fitsVertically(M5Canvas& c, int y, const String& str) {
+  if (!gChecks) return true;
   InkRows r = inkRows(c);
   const int h = c.fontHeight();
   const int d = c.getTextDatum();
@@ -143,5 +145,6 @@ int fitText(M5Canvas& c, const String& s, int x, int y, int maxW, const lgfx::IF
 
 const TextReport& textReport() { return gReport; }
 void resetTextReport() { gReport = TextReport{}; }
+void setTextChecks(bool on) { gChecks = on; }
 
 }  // namespace cik

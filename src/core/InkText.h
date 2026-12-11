@@ -30,4 +30,9 @@ struct TextReport {
 const TextReport& textReport();
 void resetTextReport();
 
+// The width fit is always on (it costs one textWidth() per font tried). The check
+// against the top and bottom edges draws test sprites, so it only runs when turned
+// on here: in layout tests, not on every scheduled wake-up.
+void setTextChecks(bool on);
+
 }  // namespace cik

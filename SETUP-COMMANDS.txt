@@ -26,7 +26,7 @@ chmod +x arduino-ide.AppImage
 # ./arduino-ide.AppImage --no-sandbox
 
 
-3) arduino-cli (same build engine as the IDE, lets Claude compile/flash from the terminal)
+3) arduino-cli (same build engine as the IDE, compile and flash from the terminal)
 ------------------------------------------------------------------------------------------
 mkdir -p ~/.local/bin
 curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=~/.local/bin sh
