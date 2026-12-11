@@ -1,5 +1,7 @@
 #include "PrayerMenu.h"
 
+#include "../core/InkText.h"
+
 namespace cik {
 namespace {
 
@@ -37,35 +39,50 @@ String valueOf(const ClockSettings& s, int i, int cityIdx) {
 
 void draw(M5Canvas& c, const ClockSettings& s, int sel, int top, bool editing, int confirm,
           int cityIdx) {
-  constexpr int kRowH = 16, kTitleH = 20, kRows = (200 - kTitleH) / kRowH;
+  // Rows use x 0..194; a 3 px scrollbar sits at x 197..199, so nothing overlaps it.
+  constexpr int kRowH = 16, kTitleH = 20, kRows = (200 - kTitleH) / kRowH, kRowW = 195;
   c.fillScreen(TFT_WHITE);
   c.fillRect(0, 0, 200, kTitleH - 2, TFT_BLACK);
   c.setTextColor(TFT_WHITE, TFT_BLACK);
-  c.setFont(&fonts::Font2);
   c.setTextDatum(top_left);
-  c.drawString("Settings", 4, 1);
+  const int tw = fitText(c, "Settings", 4, 1, 80, &fonts::Font2);
   c.setTextDatum(top_right);
-  c.drawString(confirm >= 0 ? "press again" : editing ? "roll to change" : "top btn: exit", 197, 1);
+  fitText(c, confirm >= 0 ? "press again" : editing ? "roll to change" : "top btn: exit", 197, 1,
+          194 - tw - 8, {&fonts::Font2, &fonts::Font0});
 
   for (int r = 0; r < kRows && top + r < kItemCount; ++r) {
     const int i = top + r, y = kTitleH + r * kRowH;
     const bool on = i == sel;
-    if (on) c.fillRect(0, y, 200, kRowH, TFT_BLACK);
+    if (on) c.fillRect(0, y, kRowW, kRowH, TFT_BLACK);
     c.setTextColor(on ? TFT_WHITE : TFT_BLACK, on ? TFT_BLACK : TFT_WHITE);
-    c.setTextDatum(top_left);
-    c.drawString(i == confirm ? "Sure? press again" : kLabels[i], 4, y);
+    // Value on the right first; the label gets the rest of the row.
+    String v = i == confirm ? String() : valueOf(s, i, cityIdx);  // the prompt gets the row
+    if (on && editing && v.length()) v = "< " + v + " >";
     c.setTextDatum(top_right);
-    String v = valueOf(s, i, cityIdx);
-    if (on && editing) v = "< " + v + " >";
-    c.drawString(v, 197, y);
+    const int vw = v.length() ? fitText(c, v, kRowW - 3, y, 120, {&fonts::Font2, &fonts::Font0}) : 0;
+    c.setTextDatum(top_left);
+    fitText(c, i == confirm ? "Sure? press again" : kLabels[i], 4, y, kRowW - 7 - vw - (vw ? 8 : 0),
+            {&fonts::Font2, &fonts::Font0});
   }
-  // scroll hint
-  if (top > 0) c.fillTriangle(100, kTitleH, 96, kTitleH + 4, 104, kTitleH + 4, TFT_BLACK);
-  if (top + kRows < kItemCount) c.fillTriangle(100, 199, 96, 195, 104, 195, TFT_BLACK);
+  // Scrollbar: a thin track with a thumb showing which part of the list is visible.
+  const int trackY = kTitleH, trackH = 200 - kTitleH;
+  c.drawFastVLine(198, trackY, trackH, TFT_BLACK);
+  const int thumbH = max(8, trackH * kRows / kItemCount);
+  const int span = kItemCount - kRows;
+  const int thumbY = trackY + (span > 0 ? (trackH - thumbH) * top / span : 0);
+  c.fillRect(197, thumbY, 3, thumbH, TFT_BLACK);
   c.setTextColor(TFT_BLACK, TFT_WHITE);
 }
 
 }  // namespace
+
+void drawMenuPreview(M5Canvas& c, const ClockSettings& s, int sel, bool editing, bool confirm) {
+  constexpr int kRows = (200 - 20) / 16;
+  const int top = sel >= kRows ? sel - kRows + 1 : 0;
+  draw(c, s, sel, top, editing, confirm ? sel : -1, findCity(s));
+}
+
+int menuItemCount() { return kItemCount; }
 
 MenuAction runMenu(ClockSettings& s, M5Canvas& c, bool& changed, uint32_t idleMs) {
   constexpr int kRows = (200 - 20) / 16;

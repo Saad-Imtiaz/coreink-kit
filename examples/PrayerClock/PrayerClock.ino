@@ -47,8 +47,8 @@ static Days prayerDays(time_t now) {
           computePrayerTimes(dt.year, dt.month, dt.day, loc, pc)};
 }
 
-static void buildModel(PrayerModel& m) {
-  m.now = time(nullptr);
+static void buildModel(PrayerModel& m, time_t at = 0) {
+  m.now = at ? at : time(nullptr);
   m.clockOk = clockOk;
   m.settings = &settings;
   const Days ds = prayerDays(m.now);
@@ -202,8 +202,95 @@ static void printTimes() {
                 m.hijri.year, m.moon.illumination * 100, moonPhaseName(m.moon.elongationDeg));
 }
 
+// ---- Layout tests over serial ----
+
+// Prints the canvas as a 1-bit PBM in hex, between SHOT and END lines.
+static void dumpCanvas() {
+  const uint8_t* buf = static_cast<const uint8_t*>(canvas.getBuffer());
+  const int stride = (canvas.width() + 7) / 8;
+  Serial.printf("SHOT %d %d\n", canvas.width(), canvas.height());
+  for (int y = 0; y < canvas.height(); ++y) {
+    for (int i = 0; i < stride; ++i) Serial.printf("%02x", buf[y * stride + i]);
+    Serial.println();
+  }
+  Serial.println("END");
+}
+
+// Renders one page at a given time without touching the clock or the screen.
+static void renderAt(time_t t, int page) {
+  PrayerModel m;
+  buildModel(m, t);
+  m.clockOk = true;
+  drawPrayerPage(canvas, m, static_cast<PrayerPage>(page));
+}
+
+static bool textOk(const char* what, long a, long b) {
+  const TextReport& r = textReport();
+  if (r.trimmed || r.offscreen) {
+    Serial.printf("[uitest] FAIL %s (%ld, %ld): %u trimmed, %u off screen\n", what, a, b, r.trimmed,
+                  r.offscreen);
+    return false;
+  }
+  return true;
+}
+
+// Renders every page and menu row for every city preset, through a whole day in
+// 10-minute steps and a whole year of dates, in 24 h and 12 h. Reports any text
+// that had to be trimmed or crosses the screen edge. Settings are restored after.
+static void uiTest() {
+  const ClockSettings saved = settings;
+  uint32_t cases = 0, fails = 0, shrunk = 0;
+  auto check = [&](const char* what, long a, long b) {
+    ++cases;
+    shrunk += textReport().shrunk;
+    if (!textOk(what, a, b)) ++fails;
+    resetTextReport();
+    if ((cases & 63) == 0) delay(1);
+  };
+  const time_t day0 = time(nullptr) - time(nullptr) % 86400;
+  for (int city = 0; city < kCityCount; ++city) {
+    for (int h24 = 0; h24 < 2; ++h24) {
+      settings = saved;
+      applyCity(settings, city);
+      applyTimezone(settings.tz);
+      settings.use24h = h24;
+      resetTextReport();
+      for (int k = 0; k < 144; ++k) {  // a day, main page
+        renderAt(day0 + k * 600, 0);
+        check(settings.city, k * 10, h24);
+      }
+      for (int p = 1; p < static_cast<int>(PrayerPage::Count); ++p) {
+        renderAt(day0 + 12 * 3600, p);
+        check(settings.city, -p, h24);
+      }
+      for (int i = 0; i < menuItemCount(); ++i)
+        for (int mode = 0; mode < 3; ++mode) {
+          drawMenuPreview(canvas, settings, i, mode == 1, mode == 2);
+          check("menu", i, mode);
+        }
+    }
+    Serial.printf("[uitest] %s done\n", kCities[city].name);
+  }
+  settings = saved;
+  applyTimezone(settings.tz);
+  for (int d = 0; d < 366; d += 5)  // a year of dates: all Hijri months and moon phases
+    for (int p = 0; p < static_cast<int>(PrayerPage::Count); ++p) {
+      renderAt(day0 + d * 86400L + 7 * 3600, p);
+      check("year", d, p);
+    }
+  drawMessage(canvas, "Clock not set", "Press the wheel,", "then Set up Wi-Fi");
+  check("message", 0, 0);
+  Serial.printf("[uitest] %lu screens, %lu with text off the screen or trimmed, %lu shrunk strings\n",
+                static_cast<unsigned long>(cases), static_cast<unsigned long>(fails),
+                static_cast<unsigned long>(shrunk));
+  state.frameCrc = 0;
+}
+
 // Serial commands (115200 baud) while awake, handy from a PC:
 //   time <unix-epoch> | page <0-3> | times | menu | wifi | sleep
+//   shot <epoch> <page> [12]   render a page at that time and print it as a PBM
+//   menushot <item> <0|1|2>    the menu with that item selected (1 editing, 2 confirm)
+//   uitest                     render everything, report text that doesn't fit
 // Returns the page to show, -1 for none, -2 to sleep.
 static int serialCommand() {
   static String line;
@@ -235,10 +322,30 @@ static int serialCommand() {
     } else if (cmd == "wifi") {
       setupWifi();
       return 0;
+    } else if (cmd.startsWith("shot ")) {
+      long long t = 0;
+      int page = 0, h = 24;
+      sscanf(cmd.c_str() + 5, "%lld %d %d", &t, &page, &h);
+      const bool keep = settings.use24h;
+      settings.use24h = h != 12;
+      resetTextReport();
+      renderAt(static_cast<time_t>(t), constrain(page, 0, static_cast<int>(PrayerPage::Count) - 1));
+      settings.use24h = keep;
+      textOk("shot", page, h);
+      dumpCanvas();
+    } else if (cmd.startsWith("menushot ")) {
+      int item = 0, mode = 0;
+      sscanf(cmd.c_str() + 9, "%d %d", &item, &mode);
+      resetTextReport();
+      drawMenuPreview(canvas, settings, item, mode == 1, mode == 2);
+      textOk("menushot", item, mode);
+      dumpCanvas();
+    } else if (cmd == "uitest") {
+      uiTest();
     } else if (cmd == "sleep") {
       return -2;
     } else if (cmd.length()) {
-      Serial.println("[clock] commands: time <epoch>, page <0-3>, times, menu, wifi, sleep");
+      Serial.println("[clock] commands: time <epoch>, page <0-3>, times, menu, wifi, sleep, shot <epoch> <page> [12], menushot <item> <mode>, uitest");
     }
   }
   return -1;

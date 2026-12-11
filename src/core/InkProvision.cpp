@@ -6,6 +6,7 @@
 #include <esp_random.h>
 
 #include "InkSystem.h"
+#include "InkText.h"
 
 namespace cik {
 namespace {
@@ -26,15 +27,12 @@ void drawQr(M5Canvas& c, const char* payload, const char* name, const char* pop)
   c.fillScreen(TFT_WHITE);
   c.setTextColor(TFT_BLACK, TFT_WHITE);
   c.setTextDatum(top_center);
-  c.setFont(&fonts::FreeSansBold9pt7b);
-  c.drawString("Connect to Wi-Fi", 100, 1);
+  fitText(c, "Connect to Wi-Fi", 100, 1, 196, &fonts::FreeSansBold9pt7b);
   c.qrcode(payload, 42, 20, 116, 4);
-  c.setFont(&fonts::Font2);
-  c.drawString("Scan with the app", 100, 138);
-  c.drawString("\"ESP SoftAP Provisioning\"", 100, 154);
-  c.setFont(&fonts::Font0);
-  c.drawString(String(name) + "   code " + pop, 100, 174);
-  c.drawString("Press the wheel to cancel", 100, 188);
+  fitText(c, "Scan with the app", 100, 138, 196, {&fonts::Font2, &fonts::Font0});
+  fitText(c, "\"ESP SoftAP Provisioning\"", 100, 154, 196, {&fonts::Font2, &fonts::Font0});
+  fitText(c, String(name) + "   code " + pop, 100, 174, 196, &fonts::Font0);
+  fitText(c, "Press the wheel to cancel", 100, 188, 196, &fonts::Font0);
 }
 
 }  // namespace

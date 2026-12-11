@@ -2,6 +2,8 @@
 
 #include <math.h>
 
+#include "../core/InkText.h"
+
 namespace cik {
 namespace {
 
@@ -31,11 +33,11 @@ String hijriShort(const HijriDate& h) {
 }
 
 void topBar(M5Canvas& c, const PrayerModel& m) {
-  c.setFont(&fonts::Font2);
-  c.setTextDatum(top_left);
-  c.drawString(hijriShort(m.hijri), 3, 0);
+  // Gregorian on the right first, so the Hijri date gets whatever room is left.
   c.setTextDatum(top_right);
-  c.drawString(gregorianShort(m.now), 197, 0);
+  const int gw = fitText(c, gregorianShort(m.now), 197, 0, 90, &fonts::Font2);
+  c.setTextDatum(top_left);
+  fitText(c, hijriShort(m.hijri), 3, 0, 194 - gw - 6, {&fonts::Font2, &fonts::Font0});
   c.drawFastHLine(0, 17, 200, INK);
 }
 
@@ -95,20 +97,30 @@ void sunArc(M5Canvas& c, const PrayerModel& m) {
 
   // Sunrise / city / sunset under the horizon.
   const bool h24 = m.settings->use24h;
-  c.setFont(&fonts::Font2);
   c.setTextDatum(top_left);
-  c.drawString(fmtTime(rise, h24), 3, kHorizon + 2);
+  const int lw = fitText(c, fmtTime(rise, h24), 3, kHorizon + 2, 60, &fonts::Font2);
   c.setTextDatum(top_right);
-  c.drawString(fmtTime(set, h24), 197, kHorizon + 2);
+  const int rw = fitText(c, fmtTime(set, h24), 197, kHorizon + 2, 60, &fonts::Font2);
   c.setTextDatum(top_center);
-  c.drawString(m.settings->city, kCx, kHorizon + 2);
+  const int side = max(lw, rw) + 6;  // keep the city clear of both times, centred
+  fitText(c, m.settings->city, kCx, kHorizon + 2, 200 - 2 * (3 + side),
+          {&fonts::Font2, &fonts::Font0});
 }
 
-const char* forbiddenName(ForbiddenKind k) {
+const char* forbiddenTitle(ForbiddenKind k) {
   switch (k) {
-    case ForbiddenKind::Sunrise: return "Sun is rising";
-    case ForbiddenKind::Zenith:  return "Zawal, sun at its height";
-    case ForbiddenKind::Sunset:  return "Sun is setting";
+    case ForbiddenKind::Sunrise: return "Sunrise";
+    case ForbiddenKind::Zenith:  return "Zawal";
+    case ForbiddenKind::Sunset:  return "Sunset";
+    default:                     return "";
+  }
+}
+
+const char* forbiddenDetail(ForbiddenKind k) {
+  switch (k) {
+    case ForbiddenKind::Sunrise: return "Sun is rising, wait to pray";
+    case ForbiddenKind::Zenith:  return "Sun at its height, wait to pray";
+    case ForbiddenKind::Sunset:  return "Sun is setting, wait to pray";
     default:                     return "";
   }
 }
@@ -119,56 +131,53 @@ String endingText(const PrayerStatus& st) {
   return String(prayerName(st.current)) + " time is ending";
 }
 
-void inverseBlock(M5Canvas& c, int y0, int h, const String& title, const String& sub) {
-  c.fillRect(0, y0, 200, h, INK);
-  c.setTextColor(PAPER, INK);
+// The block under the sun arc, 48 px high: a small label, a name on the left, a big
+// time on the right and one line of detail. Inverted (white on black) when it needs
+// attention. Every string is fitted, so nothing can run off the 200 px width.
+void infoBlock(M5Canvas& c, int y0, int h, bool inverse, const char* label, const String& name,
+               const String& time, const String& detail) {
+  const uint16_t fg = inverse ? PAPER : INK, bg = inverse ? INK : PAPER;
+  if (inverse) c.fillRect(0, y0, 200, h, INK);
+  c.setTextColor(fg, bg);
+  c.setTextDatum(top_right);
+  const int tw = fitText(c, time, 197, y0 + 2, 110,
+                         {&fonts::FreeSansBold18pt7b, &fonts::FreeSansBold12pt7b});
   c.setTextDatum(top_left);
-  c.setFont(&fonts::FreeSansBold12pt7b);
-  c.drawString(title, 6, y0 + 4);
-  c.setFont(&fonts::Font2);
-  c.drawString(sub, 7, y0 + 30);
+  fitText(c, label, 6, y0 + 1, 194 - tw - 8, &fonts::Font0);
+  fitText(c, name, 5, y0 + 10, 194 - tw - 8,
+          {&fonts::FreeSansBold12pt7b, &fonts::FreeSansBold9pt7b, &fonts::Font2});
+  fitText(c, detail, 6, y0 + 32, 190, {&fonts::Font2, &fonts::Font0});
   c.setTextColor(INK, PAPER);
 }
 
-// The block under the sun arc. No countdowns: the text stays true until the
-// next wake-up, so the screen only refreshes when the situation changes.
+// No countdowns: the text stays true until the next wake-up, so the screen only
+// refreshes when the situation changes.
 void nextBlock(M5Canvas& c, const PrayerModel& m) {
-  const int y0 = 101, h = 48;
+  const int y0 = 99, h = 48;
   const PrayerStatus& st = m.status;
   const bool h24 = m.settings->use24h;
 
   if (st.phase == PrayerPhase::Forbidden) {
-    inverseBlock(c, y0, h, "No prayer until " + fmtTime(st.until, h24), forbiddenName(st.forbidden));
+    infoBlock(c, y0, h, true, "NO PRAYER UNTIL", forbiddenTitle(st.forbidden),
+              fmtTime(st.until, h24), forbiddenDetail(st.forbidden));
     return;
   }
   if (st.phase == PrayerPhase::EndingSoon) {
-    const bool toSunrise = st.current == Fajr;
-    const String what = toSunrise ? String("Sunrise") : String(prayerName(st.next.prayer));
-    inverseBlock(c, y0, h, what + " at " + fmtTime(st.until, h24), endingText(st));
+    const String what = st.current == Fajr ? String("Sunrise") : String(prayerName(st.next.prayer));
+    infoBlock(c, y0, h, true, "ENDING SOON", what, fmtTime(st.until, h24), endingText(st));
     return;
   }
-
-  c.setTextDatum(top_left);
-  c.setFont(&fonts::Font0);
-  c.drawString("NEXT", 6, y0 + 1);
-  c.setFont(&fonts::FreeSansBold12pt7b);
-  c.drawString(prayerName(st.next.prayer), 5, y0 + 10);
-  c.setTextDatum(top_right);
-  c.setFont(&fonts::FreeSansBold18pt7b);
-  c.drawString(fmtTime(st.next.at, h24), 197, y0 + 2);
-  c.setTextDatum(top_left);
-  c.setFont(&fonts::Font2);
-  if (st.phase == PrayerPhase::Prayer)
-    c.drawString(String(prayerName(st.current)) + " time now, since " + fmtTime(st.since, h24), 6,
-                 y0 + 32);
-  else
-    c.drawString("No obligatory prayer now", 6, y0 + 32);
+  const String detail = st.phase == PrayerPhase::Prayer
+                            ? String(prayerName(st.current)) + " time now, since " +
+                                  fmtTime(st.since, h24)
+                            : String("No obligatory prayer now");
+  infoBlock(c, y0, h, false, "NEXT", prayerName(st.next.prayer), fmtTime(st.next.at, h24), detail);
 }
 
 void table(M5Canvas& c, const PrayerModel& m) {
   const Prayer cells[] = {Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha};
   const char* labels[] = {"FAJR", "SUNRISE", "DHUHR", "ASR", "MAGHRIB", "ISHA"};
-  const int y0 = 151, cw = 66, ch = 24;
+  const int y0 = 149, cw = 66, ch = 24;
   c.drawFastHLine(0, y0 - 1, 200, INK);
   for (int i = 0; i < 6; ++i) {
     const int x = 1 + (i % 3) * cw, y = y0 + (i / 3) * ch + 1;
@@ -177,11 +186,9 @@ void table(M5Canvas& c, const PrayerModel& m) {
     if (isNext) c.fillRoundRect(x, y, cw - 2, ch - 2, 3, INK);
     c.setTextColor(isNext ? PAPER : INK, isNext ? INK : PAPER);
     c.setTextDatum(top_center);
-    c.setFont(&fonts::Font0);
-    c.drawString(labels[i], x + cw / 2 - 1, y + 1);
-    c.setFont(&fonts::FreeSansBold9pt7b);
-    c.drawString(m.today.valid[cells[i]] ? fmtTime(t, m.settings->use24h) : String("--"),
-                 x + cw / 2 - 1, y + 8);
+    fitText(c, labels[i], x + cw / 2 - 1, y + 1, cw - 4, &fonts::Font0);
+    fitText(c, m.today.valid[cells[i]] ? fmtTime(t, m.settings->use24h) : String("--"),
+            x + cw / 2 - 1, y + 8, cw - 4, {&fonts::FreeSansBold9pt7b, &fonts::Font2});
   }
   c.setTextColor(INK, PAPER);
 }
@@ -198,35 +205,32 @@ void mainPage(M5Canvas& c, const PrayerModel& m) {
 void timetablePage(M5Canvas& c, const PrayerModel& m) {
   topBar(c, m);
   const Prayer rows[] = {Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha};
-  c.setFont(&fonts::Font2);
+  const bool h24 = m.settings->use24h;
   c.setTextDatum(top_right);
-  c.drawString("Today", 140, 22);
-  c.drawString("Tmrw", 196, 22);
+  fitText(c, "Today", 140, 22, 60, &fonts::Font2);
+  fitText(c, "Tmrw", 196, 22, 50, &fonts::Font2);
   for (int i = 0; i < 6; ++i) {
     const int y = 40 + i * 22;
     c.setTextDatum(top_left);
-    c.setFont(&fonts::FreeSans9pt7b);
-    c.drawString(prayerName(rows[i]), 4, y);
+    fitText(c, prayerName(rows[i]), 4, y, 80, {&fonts::FreeSans9pt7b, &fonts::Font2});
     c.setTextDatum(top_right);
-    c.setFont(&fonts::FreeSansBold9pt7b);
-    c.drawString(fmtTime(m.today.t[rows[i]], m.settings->use24h), 140, y);
-    c.setFont(&fonts::FreeSans9pt7b);
-    c.drawString(fmtTime(m.tomorrow.t[rows[i]], m.settings->use24h), 196, y);
+    fitText(c, fmtTime(m.today.t[rows[i]], h24), 140, y, 54,
+            {&fonts::FreeSansBold9pt7b, &fonts::Font2});
+    fitText(c, fmtTime(m.tomorrow.t[rows[i]], h24), 196, y, 52, {&fonts::FreeSans9pt7b, &fonts::Font2});
     c.drawFastHLine(4, y + 19, 192, INK);
   }
-  c.setFont(&fonts::Font0);
   c.setTextDatum(bottom_center);
   const ClockSettings& s = *m.settings;
-  const bool h24 = s.use24h;
   if (s.forbidEnabled) {
     const time_t r = m.today.t[Sunrise], z = m.today.t[Dhuhr], g = m.today.t[Sunset];
     auto span = [&](time_t a, time_t b) { return fmtTime(a, h24) + "-" + fmtTime(b, h24); };
-    c.drawString("Avoid " + span(r, r + s.forbidSunriseMin * 60) + "  " +
-                     span(z - s.forbidZenithMin * 60, z),
-                 100, 188);
-    c.drawString("and " + span(g - s.forbidSunsetMin * 60, g), 100, 199);
+    fitText(c, "Avoid " + span(r, r + s.forbidSunriseMin * 60) + "  " +
+                   span(z - s.forbidZenithMin * 60, z),
+            100, 188, 196, &fonts::Font0);
+    fitText(c, "and " + span(g - s.forbidSunsetMin * 60, g), 100, 199, 196, &fonts::Font0);
   } else {
-    c.drawString(String(methodName(s.method)) + ", Asr " + (s.asr ? "Hanafi" : "Shafi'i"), 100, 199);
+    fitText(c, String(methodName(s.method)) + ", Asr " + (s.asr ? "Hanafi" : "Shafi'i"), 100, 199,
+            196, &fonts::Font0);
   }
 }
 
@@ -234,48 +238,47 @@ void moonPage(M5Canvas& c, const PrayerModel& m) {
   topBar(c, m);
   drawMoon(c, 50, 68, 38, m.moon.elongationDeg);
   c.setTextDatum(top_left);
-  c.setFont(&fonts::FreeSansBold9pt7b);
-  c.drawString(String(lround(m.moon.illumination * 100)) + "% lit", 98, 34);
-  c.setFont(&fonts::Font2);
-  c.drawString(moonPhaseName(m.moon.elongationDeg), 98, 56);
+  // Right of the moon disc: x 98..197.
+  fitText(c, String(lround(m.moon.illumination * 100)) + "% lit", 98, 34, 99,
+          &fonts::FreeSansBold9pt7b);
+  fitText(c, moonPhaseName(m.moon.elongationDeg), 98, 56, 99, {&fonts::Font2, &fonts::Font0});
   char age[24];
   snprintf(age, sizeof age, "age %.1f days", m.moon.ageDays);
-  c.drawString(age, 98, 74);
+  fitText(c, age, 98, 74, 99, {&fonts::Font2, &fonts::Font0});
 
   c.drawFastHLine(0, 114, 200, INK);
-  c.setFont(&fonts::FreeSans9pt7b);
-  c.drawString(String(m.hijri.day) + " " + hijriMonthName(m.hijri.month), 4, 120);
-  c.drawString(String(m.hijri.year) + " AH", 4, 140);
-  c.setFont(&fonts::Font2);
-  c.drawString("Full moon:  " + gregorianShort(m.moon.nextFullMoon), 4, 164);
-  c.drawString("New moon: " + gregorianShort(m.moon.nextNewMoon), 4, 181);
+  fitText(c, String(m.hijri.day) + " " + hijriMonthName(m.hijri.month), 4, 120, 192,
+          {&fonts::FreeSans9pt7b, &fonts::Font2});
+  fitText(c, String(m.hijri.year) + " AH", 4, 140, 192, &fonts::FreeSans9pt7b);
+  fitText(c, "Full moon:  " + gregorianShort(m.moon.nextFullMoon), 4, 164, 192, &fonts::Font2);
+  fitText(c, "New moon: " + gregorianShort(m.moon.nextNewMoon), 4, 181, 192, &fonts::Font2);
 }
 
 void infoPage(M5Canvas& c, const PrayerModel& m) {
   const ClockSettings& s = *m.settings;
+  const FontList small = {&fonts::Font2, &fonts::Font0};
   topBar(c, m);
   c.setTextDatum(top_left);
-  c.setFont(&fonts::FreeSansBold9pt7b);
-  c.drawString(s.city, 4, 22);
-  c.setFont(&fonts::Font2);
+  fitText(c, s.city, 4, 22, 192, {&fonts::FreeSansBold9pt7b, &fonts::Font2});
   char b[64];
   snprintf(b, sizeof b, "%.4f, %.4f", s.lat, s.lon);
-  c.drawString(b, 4, 42);
-  c.drawString(String("TZ ") + s.tz, 4, 58);
-  c.drawString(String(methodName(s.method)) + ", Asr " + (s.asr ? "Hanafi" : "Shafi'i"), 4, 74);
+  fitText(c, b, 4, 42, 192, small);
+  fitText(c, String("TZ ") + s.tz, 4, 58, 192, small);
+  fitText(c, String(methodName(s.method)) + ", Asr " + (s.asr ? "Hanafi" : "Shafi'i"), 4, 74, 192,
+          small);
   snprintf(b, sizeof b, "Hijri adjust %+d", s.hijriAdjust);
-  c.drawString(b, 4, 90);
-  c.drawString(String("Wi-Fi ") + (s.wifiSsid[0] ? s.wifiSsid : "(not set)"), 4, 106);
-  c.drawString("Time synced " + (m.lastSync ? gregorianShort(m.lastSync) : String("never")), 4,
-               122);
+  fitText(c, b, 4, 90, 192, small);
+  fitText(c, String("Wi-Fi ") + (s.wifiSsid[0] ? s.wifiSsid : "(not set)"), 4, 106, 192, small);
+  fitText(c, "Time synced " + (m.lastSync ? gregorianShort(m.lastSync) : String("never")), 4, 122,
+          192, small);
   if (m.batteryPct >= 0) {
     snprintf(b, sizeof b, "Battery %d%%%s", m.batteryPct, m.onUsb ? " (USB)" : "");
-    c.drawString(b, 4, 138);
+    fitText(c, b, 4, 138, 192, small);
   }
   c.drawFastHLine(0, 160, 200, INK);
   c.setTextDatum(top_center);
-  c.drawString("Press wheel: settings menu", 100, 166);
-  c.drawString("Roll wheel: pages", 100, 182);
+  fitText(c, "Press wheel: settings menu", 100, 166, 196, small);
+  fitText(c, "Roll wheel: pages", 100, 182, 196, small);
 }
 
 }  // namespace
@@ -341,11 +344,9 @@ void drawMessage(M5Canvas& c, const char* title, const char* line1, const char* 
   c.fillScreen(PAPER);
   c.setTextColor(INK, PAPER);
   c.setTextDatum(top_center);
-  c.setFont(&fonts::FreeSansBold12pt7b);
-  c.drawString(title, 100, 60);
-  c.setFont(&fonts::FreeSans9pt7b);
-  if (line1) c.drawString(line1, 100, 100);
-  if (line2) c.drawString(line2, 100, 122);
+  fitText(c, title, 100, 60, 196, {&fonts::FreeSansBold12pt7b, &fonts::FreeSansBold9pt7b});
+  if (line1) fitText(c, line1, 100, 100, 196, {&fonts::FreeSans9pt7b, &fonts::Font2});
+  if (line2) fitText(c, line2, 100, 122, 196, {&fonts::FreeSans9pt7b, &fonts::Font2});
 }
 
 }  // namespace cik

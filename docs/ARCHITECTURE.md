@@ -66,6 +66,13 @@ expensive part, and the refresh comes next.
   partial refresh can leave artifacts. Default to a **full (quality) refresh** after
   a cold boot. Use fast/partial refresh only within one awake session (menus, wheel
   scrolling). Force a full refresh every N partials to clear ghosting.
+- **Nothing may leave the 200x200 screen.** All text goes through `fitText()`
+  (`src/core/InkText`): it measures the string, steps down to a smaller font if it is
+  too wide for its space, trims with ".." as a last resort, and checks the real inked
+  rows against the top and bottom edges. The serial command `uitest` renders every page
+  and menu row for all city presets, a whole day in 10-minute steps, a year of dates,
+  in 12 h and 24 h, and reports any string that was trimmed or crosses an edge.
+  `shot <epoch> <page>` and `menushot <item> <mode>` dump a frame as a 1-bit image.
 - Fonts: M5GFX/U8g2 bitmap fonts. There's **no Arabic shaping** on the device, so
   Arabic words (prayer names, month names) are pre-rendered on the PC into 1-bit
   bitmaps (`tools/glyphs.py` with a font such as Amiri) and stored in flash.

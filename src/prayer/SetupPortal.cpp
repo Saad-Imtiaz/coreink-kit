@@ -1,6 +1,7 @@
 #include "SetupPortal.h"
 
 #include "PrayerUI.h"
+#include "../core/InkText.h"
 
 #include <DNSServer.h>
 #include <ESPmDNS.h>
@@ -152,36 +153,31 @@ void copyArg(WebServer& srv, const char* name, char* dst, size_t n) {
 }
 
 void drawHotspotScreen(M5Canvas& c, const char* ssid, const char* pass) {
+  const FontList small = {&fonts::Font2, &fonts::Font0};
   c.fillScreen(TFT_WHITE);
   c.setTextColor(TFT_BLACK, TFT_WHITE);
   c.setTextDatum(top_center);
-  c.setFont(&fonts::FreeSansBold9pt7b);
-  c.drawString("Setup (hotspot)", 100, 2);
+  fitText(c, "Setup (hotspot)", 100, 2, 196, &fonts::FreeSansBold9pt7b);
   char wifiQr[96];
   snprintf(wifiQr, sizeof wifiQr, "WIFI:T:WPA;S:%s;P:%s;;", ssid, pass);
   c.qrcode(wifiQr, 45, 22, 110, 3);
-  c.setFont(&fonts::Font2);
-  c.drawString("Scan to join, or Wi-Fi:", 100, 134);
-  c.drawString(String(ssid) + "  pw " + pass, 100, 150);
-  c.drawString("then open 192.168.4.1", 100, 166);
-  c.setFont(&fonts::Font0);
-  c.drawString("Press the wheel to cancel", 100, 188);
+  fitText(c, "Scan to join, or Wi-Fi:", 100, 134, 196, small);
+  fitText(c, ssid, 100, 150, 196, small);
+  fitText(c, String("password ") + pass, 100, 166, 196, small);
+  fitText(c, "open 192.168.4.1  /  wheel: cancel", 100, 186, 196, &fonts::Font0);
 }
 
 void drawLanScreen(M5Canvas& c, const String& url, const char* pin) {
+  const FontList small = {&fonts::Font2, &fonts::Font0};
   c.fillScreen(TFT_WHITE);
   c.setTextColor(TFT_BLACK, TFT_WHITE);
   c.setTextDatum(top_center);
-  c.setFont(&fonts::FreeSansBold9pt7b);
-  c.drawString("Settings", 100, 2);
+  fitText(c, "Settings", 100, 2, 196, &fonts::FreeSansBold9pt7b);
   c.qrcode(url.c_str(), 50, 22, 100, 3);
-  c.setFont(&fonts::Font2);
-  c.drawString(url, 100, 126);
-  c.drawString("or http://prayerclock.local", 100, 142);
-  c.setFont(&fonts::FreeSansBold12pt7b);
-  c.drawString(String("PIN ") + pin, 100, 160);
-  c.setFont(&fonts::Font0);
-  c.drawString("Press the wheel to cancel", 100, 190);
+  fitText(c, url, 100, 126, 196, small);
+  fitText(c, "or http://prayerclock.local", 100, 142, 196, small);
+  fitText(c, String("PIN ") + pin, 100, 158, 196, {&fonts::FreeSansBold12pt7b, &fonts::FreeSansBold9pt7b});
+  fitText(c, "Press the wheel to cancel", 100, 190, 196, &fonts::Font0);
 }
 
 bool joinHomeWifi(const ClockSettings& s, uint32_t timeoutMs) {

@@ -10,6 +10,7 @@
 // Core Ink hardware: power/RTC wake, clock, Wi-Fi time sync, e-paper.
 #include "core/InkSystem.h"
 #include "core/InkProvision.h"
+#include "core/InkText.h"
 // Prayer clock building blocks.
 #include "prayer/ClockSettings.h"
 #include "prayer/PrayerMenu.h"
